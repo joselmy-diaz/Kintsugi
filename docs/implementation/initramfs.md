@@ -4,20 +4,15 @@ Plan para que una interfaz de Trama, ejecutada por la VM, se vea desde el
 arranque (dentro del initramfs) y pida la contraseña del disco cifrado.
 Nada de esto está hecho todavía.
 
-## Punto de partida (esta máquina)
+## Punto de partida
 
-- Initramfs con **dracut**, sin systemd (`omit_dracutmodules+=" systemd-initrd ..."`),
-  `hostonly`, comprimido con zstd: 38 MB (`/boot/initramfs-linux.img`).
-- Disco: `nvme0n1p2` LUKS → LVM `vg0` → `root` (btrfs) y `home` (ext4).
-  La línea del kernel trae `rd.luks.uuid=...` y `root=/dev/mapper/vg0-root`.
-- El arranque lo lleva **Limine** (`/boot/limine.conf`).
-- Ya hay un módulo propio, `90fb-cuadrado`: un binario estático que dibuja
-  una animación en `/dev/fb0` desde un hook `pre-udev`.
+- Initramfs con **dracut**, sin systemd (`omit_dracutmodules+=" systemd-initrd ..."`) y `hostonly`.
+- Disco cifrado con LUKS; la línea del kernel trae `rd.luks.uuid=...` y `root=...`.
 - La contraseña la pide `70crypt` (`cryptroot-ask.sh` → `ask_for_password`
   en `70crypt-lib/crypt-lib.sh`). **Si Plymouth está y responde a
   `plymouth --ping`, la pide con `plymouth ask-for-password --command=...`;
   si no, por la consola.** Es el único sitio de dracut que usa Plymouth.
-- Pantalla: `/dev/dri/card1` (i915) y `/dev/fb0`. Antes de que cargue i915
+- Pantalla: `/dev/dri/card*` y `/dev/fb0`. Antes de que cargue el controlador de la gráfica
   existe `simpledrm` (módulo `45simpledrm`), con el framebuffer de EFI.
 
 ## Lo que impide hacerlo hoy
@@ -77,8 +72,8 @@ saltarse su módulo `crypt`.
   Es una prueba de ctest con la etiqueta `initramfs`, opcional (solo si hay
   QEMU).
 - Escape: `rd.kintsugi=0` en la línea del kernel desactiva todo (se edita
-  desde el menú de Limine).
-- Al instalarlo de verdad: una entrada extra en `limine.conf` con el
+  desde el menú del cargador de arranque).
+- Al instalarlo de verdad: una entrada extra en el cargador de arranque con el
   initramfs de antes (`initramfs-linux-fallback.img`), para poder volver.
   Instalarlo en el sistema solo se hará si se pide.
 

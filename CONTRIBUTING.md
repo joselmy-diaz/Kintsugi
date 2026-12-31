@@ -61,16 +61,21 @@ Luego crea un Pull Request en GitHub.
 
 ### Prerrequisitos
 
-- CMake 3.10+
-- Clang o GCC
-- Lemon parser
+- CMake 3.21+ y Ninja
+- Clang o GCC con C23
+- Lemon
+- OpenSSL 3.5+
 - Git
+- Opcional: libedit, libffi, dbus y Python 3 (para las pruebas)
 
-### Instalación en Ubuntu/Debian
+### Instalación en Debian 13
+
+Ubuntu 24.04 trae OpenSSL 3.0 y no vale.
 
 ```bash
 sudo apt update
-sudo apt install cmake clang lemon git build-essential
+sudo apt install cmake ninja-build clang lemon git pkg-config python3 \
+    libssl-dev libedit-dev libffi-dev libdbus-1-dev
 ```
 
 ### Compilación
@@ -81,9 +86,7 @@ git clone --recursive https://github.com/joselmy-diaz/Kintsugi.git
 cd Kintsugi
 
 # Compilar
-mkdir build && cd build
-cmake ..
-make
+cmake --preset release && cmake --build --preset release
 ```
 
 ### Ejecutar Tests
@@ -225,9 +228,9 @@ Al reportar un bug, incluye:
    3. Ver error...
    ```
 3. **Entorno**:
-   - OS: Ubuntu 20.04
-   - Compiler: Clang 12.0
-   - CMake: 3.16
+   - OS: Debian 13
+   - Compiler: Clang 19
+   - CMake: 3.31
 4. **Logs/Output**: Copia del error
 5. **Código relevante**: Si aplica
 
@@ -249,8 +252,8 @@ Qué debería pasar.
 Si aplica, añade capturas o logs.
 
 **Entorno:**
- - OS: [ej. Ubuntu 20.04]
- - Compilador: [ej. Clang 12]
+ - OS: [ej. Debian 13]
+ - Compilador: [ej. Clang 19]
  - Versión: [ej. commit hash]
 ```
 

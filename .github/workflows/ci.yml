@@ -13,35 +13,45 @@ on:
 jobs:
   pruebas:
     runs-on: ubuntu-24.04
+    # Hace falta OpenSSL 3.5, que Ubuntu 24.04 no trae. Con --privileged, las pruebas
+    # pueden crear espacios de nombres (el confinamiento de los módulos).
+    container:
+      image: debian:trixie
+      options: --privileged
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         preset: [debug-asan, debug-tsan]
     steps:
+      - name: Dependencias
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git ca-certificates clang llvm ninja-build cmake lemon pkg-config python3 procps \
+            util-linux openssl dbus libssl-dev libedit-dev libffi-dev libdbus-1-dev
+          # TSan con el ASLR de los runners.
+          sysctl -w vm.mmap_rnd_bits=28
+
       - uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Dependencias
+      # Las pruebas son de un usuario normal: con root, los permisos no dicen que no.
+      - name: Usuario
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            clang ninja-build cmake lemon pkg-config libedit-dev \
-            libssl-dev libffi-dev libdbus-1-dev
-          # TSan con el kernel de los runners (ASLR de 32 bits en mmap).
-          sudo sysctl -w vm.mmap_rnd_bits=28
+          useradd -m builder
+          chown -R builder: .
 
       - name: Compilar
         run: |
-          cmake --preset ${{ matrix.preset }}
-          cmake --build --preset ${{ matrix.preset }}
+          runuser -u builder -- cmake --preset ${{ matrix.preset }}
+          runuser -u builder -- cmake --build --preset ${{ matrix.preset }}
 
       - name: Pruebas
-        env:
-          SDL_VIDEODRIVER: dummy
-          SDL_AUDIODRIVER: dummy
-        # test_tree de DataCore no enlaza con GCC; aquí es clang.
-        run: ctest --preset ${{ matrix.preset }} --output-on-failure -j "$(nproc)"
+        run: |
+          runuser -u builder -- env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy LANG=C.UTF-8 \
+            ctest --preset ${{ matrix.preset }} --output-on-failure -j "$(nproc)"
 
   documentacion:
     runs-on: ubuntu-24.04
