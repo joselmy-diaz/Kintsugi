@@ -32,7 +32,7 @@ Lo que devuelve `ffi.func` es un **objeto llamable**: se usa como una función
 
 | Función | Qué hace |
 |---|---|
-| `ffi.open(path)` | Abre una biblioteca (`dlopen`). Devuelve `{path, handle}`, o null con el error de `dlerror`. Con `null` abre el propio programa |
+| `ffi.open(path)` | Abre una biblioteca (`dlopen`). Devuelve `{path, handle}`; si no se puede, lanza el error de `dlerror`. Con `null` abre el propio programa |
 | `ffi.func(lib, name, returns, [args], options)` | Busca la función y devuelve el objeto llamable. `returns` es `"void"` si falta; `options` es `{variadic: true}` (o `true`) |
 | `ffi.call(f, ...)` | Igual que `f(...)` |
 | `ffi.symbol(lib, name)` | Dirección de un símbolo (un número) o null |

@@ -28,7 +28,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            git ca-certificates clang libclang-rt-dev llvm ninja-build cmake lemon pkg-config python3 procps \
+            git ca-certificates clang libclang-rt-dev llvm ninja-build make cmake lemon pkg-config python3 procps \
             util-linux openssl dbus libssl-dev libedit-dev libffi-dev libdbus-1-dev
           # TSan con el ASLR de los runners.
           sysctl -w vm.mmap_rnd_bits=28

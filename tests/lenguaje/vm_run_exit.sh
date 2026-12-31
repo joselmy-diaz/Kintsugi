@@ -24,9 +24,12 @@ var r = await vm.run("");
 console.log(r.ok, r.code);
 PZ
 export TMPDIR="$dir"
+# La ignora python3 y no sh: dash no la deja ignorada.
 # Con SIGCHLD ignorada, LSan tampoco puede esperar a su propio proceso: ahí, sin él.
 got=$(KINTSUGI_CLI=$dir/slow "$ctl" quiet.pz 2>&1
-      SLOW=0 ASAN_OPTIONS="$ASAN_OPTIONS:detect_leaks=0" KINTSUGI_CLI=$dir/slow sh -c 'trap "" CHLD; exec "$0" unknown.pz' "$ctl" 2>&1)
+      SLOW=0 ASAN_OPTIONS="$ASAN_OPTIONS:detect_leaks=0" KINTSUGI_CLI=$dir/slow python3 -c 'import os, signal, sys
+signal.signal(signal.SIGCHLD, signal.SIG_IGN); signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+os.execv(sys.argv[1], [sys.argv[1], "unknown.pz"])' "$ctl" 2>&1)
 want="others go on true
 false 7 false hi
 false true true

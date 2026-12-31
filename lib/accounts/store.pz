@@ -16,11 +16,15 @@ var failures = {};           // nombre -> {count, until}
 var kept = {};               // archivo -> {stamp, value}: lo último que se leyó
 var system = null;           // las funciones de C, la primera vez que hacen falta
 
+// null si no está: ffi.open lanza un error.
+function library(name) {
+    try { return ffi.open(name); } catch (e) { return null; }
+}
 function c() {
     if (system != null) { return system; }
-    var libcrypt = ffi.open("libcrypt.so.2") ?? ffi.open("libcrypt.so.1");
+    var libcrypt = library("libcrypt.so.2") ?? library("libcrypt.so.1");   // la segunda, en Debian
     var libc = ffi.open("libc.so.6");
-    if (libcrypt == null || libc == null) { throw "accounts need the library libcrypt"; }
+    if (libcrypt == null) { throw "accounts need the library libcrypt"; }
     system = {
         crypt: ffi.func(libcrypt, "crypt", "string", ["string", "string"]),
         salt: ffi.func(libcrypt, "crypt_gensalt", "string", ["string", "ulong", "pointer", "int"]),

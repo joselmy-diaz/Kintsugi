@@ -24,7 +24,7 @@ def run(daemon, checks, options):
                        "named:x:1002:1002::/home/named:/bin/sh\nmail:x:8:8::/:/bin/sh\n",
              "group": f"root:x:0:\nwheel:x:998:{me}\ndocker:x:997:dev\naudio:x:996:named\n{me}:x:1000:\ndev:x:1001:\nnamed:x:1002:\n",
              "shadow": f"root:!:20000::::::\n{me}:!:20000::::::\ndev:!:20000::::::\nnamed:!:20000::::::\n", "gshadow": "",
-             "login.defs": "USERGROUPS_ENAB yes\nUID_MIN 1000\nUID_MAX 60000\n",
+             "login.defs": "ENCRYPT_METHOD SHA512\nUSERGROUPS_ENAB yes\nUID_MIN 1000\nUID_MAX 60000\n",
              "sudoers.d/extra": "named ALL=(ALL) ALL\n"}
     for name, text in files.items():
         with open(os.path.join(root, "etc", name), "w") as f:

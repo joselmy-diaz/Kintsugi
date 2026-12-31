@@ -4,7 +4,7 @@ aunque el demonio mienta. La shell de la prueba es /bin/sh, en una carpeta suya.
 
 uso: terminal.py kintsugictl kintsugid kintsugi-installer kintsugid_two_users
 """
-import array, base64, fcntl, getpass, json, os, pty, re, select, socket, struct, subprocess, termios, threading, time
+import array, base64, fcntl, getpass, json, os, pty, re, select, socket, struct, subprocess, sys, termios, threading, time
 from access import enter, token
 from gateway import CLOSE, PING, PONG, TEXT, Peer, frame
 from harness import main, until
@@ -77,7 +77,8 @@ class Helper:
         self.sock, his = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.sock.settimeout(30)
         self.process = subprocess.Popen(
-            ["sh", "-c", f'exec "$0" --data "$1" terminal "$2" 3<&{his.fileno()}', daemon.env["KINTSUGI_INSTALLER"], daemon.data, user],
+            [sys.executable, "-c", "import os, sys; os.dup2(int(sys.argv[1]), 3); os.execv(sys.argv[2], sys.argv[2:])", str(his.fileno()),
+             daemon.env["KINTSUGI_INSTALLER"], "--data", daemon.data, "terminal", user],   # sin sh: dash no pasa descriptores mayores que 9
             env=daemon.env, pass_fds=(his.fileno(),), stdin=subprocess.DEVNULL)
         his.close()
 

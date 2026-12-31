@@ -220,14 +220,14 @@ Funciona en **Linux**. Se instala en `/usr/local`, con el demonio como servicio 
 En Arch o Artix:
 
 ```bash
-sudo pacman -S --needed git cmake ninja clang llvm lemon pkgconf openssl libedit libffi dbus polkit \
+sudo pacman -S --needed git cmake ninja make clang llvm lemon pkgconf openssl libedit libffi dbus polkit \
     sdl2-compat ffmpeg curl sqlite libjpeg-turbo libpng libwebp ttf-dejavu
 ```
 
 En Debian 13:
 
 ```bash
-sudo apt install git cmake ninja-build clang llvm lemon pkg-config libssl-dev libedit-dev libffi-dev \
+sudo apt install git cmake ninja-build make clang libclang-rt-dev llvm lemon pkg-config libssl-dev libedit-dev libffi-dev \
     libdbus-1-dev polkitd libsdl2-dev libavformat-dev libavcodec-dev libswscale-dev libswresample-dev \
     libcurl4-openssl-dev libsqlite3-dev libjpeg-dev libpng-dev libwebp-dev fonts-dejavu-core
 ```
