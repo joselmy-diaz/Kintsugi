@@ -1,0 +1,39 @@
+{
+  "$schema": ".com/marti",
+  "scopeXme": "source.kintsugi",
+  "patterns": [
+    {
+      "include": "#statements"
+    }
+  ],
+  "repository": {
+    "statements": {
+      "patterns": [
+        {
+            }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.kintsugi",
+          "begin": "\/sugi",
+  "patterns": [
+    {
+      "ide": "#statements"
+    }
+  ],
+  "repository": {
+    "âstatements": {
+      "patterns": [
+        {
+            }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.kintsugi",
+          "begin": "\/*\",ity.name.namespace.kintsugi"
+   Ú        }
+          }kintsugi"

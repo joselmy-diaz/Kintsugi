@@ -1,0 +1,77 @@
+// try / catch / throw: errores de la VM, de funciones nativas y del programa.
+try { var a = [1]; console.log(a[9]); console.log("no llega"); }
+catch (e) { console.log("1", e.message, e.file, e.line); }
+
+function deep(n) { if (n == 0) { throw "bottom"; } return deep(n - 1) + 1; }
+try { deep(3); } catch (e) { console.log("2", e.message, e.value, e.function, e.trace.length); }
+
+try { throw {message: "own", code: 7}; } catch (e) { console.log("3", e.message, e.code); }
+try { throw 42; } catch (e) { console.log("4", e.message, e.value + 1); }
+try { missing(); } catch (e) { console.log("5", e.message); }
+try { var n = null; n.go(); } catch (e) { console.log("6", e.message); }
+try { console.log(1 / 0); } catch { console.log("7 sin nombre"); }
+try { console.log(5 % 0); } catch (e) { console.log("8", e.message); }
+
+// Dentro de un map: sale del map y llega al catch de fuera.
+var seen = 0;
+try { [1, 2, 3].map(x => { seen += 1; if (x == 2) { throw "stop"; } return x; }); }
+catch (e) { console.log("9", e.message, seen); }
+
+// Anidados, y un throw dentro de un catch.
+try {
+    try { throw "a"; } catch (e) { throw e.message + "b"; }
+} catch (e) { console.log("10", e.message); }
+
+// return, break y continue salen del try y lo cierran.
+function early() { try { return "early"; } catch (e) { return "no"; } }
+console.log("11", early());
+var out = [];
+for i in 6 {
+    try {
+        if (i == 1) continue;
+        if (i == 4) break;
+        if (i == 2) throw "two";
+        out.push(i);
+    } catch (e) { out.push(e.message); }
+}
+console.log("12", out);
+function broken() { throw "after"; }
+try { early(); broken(); } catch (e) { console.log("13", e.message); }
+
+// En medio de una expresión la pila vuelve a su sitio.
+function half() {
+    var total = 0;
+    for (x in [1, 2, 3]) {
+        try { total += [10, 20][x] + 1; } catch (e) { total += 100; }
+    }
+    return total;
+}
+console.log("14", half());
+
+// Recursión sin fin: se puede capturar.
+function forever(k) { return forever(k + 1) + 1; }
+try { forever(0); } catch (e) { console.log("15", e.message, e.trace.length); }
+
+if (true) try { throw "x"; } catch (e) { console.log("16", e.message); }
+console.log("17 sigue");
+var hot = 0;
+function loop() {
+    for (var i = 0; i < 5000; i++) { try { if (i % 5 == 0) { throw i; } hot += 1; } catch (e) { hot += e.value * 0; } }
+}
+loop();
+console.log("18", hot);
+
+// try, catch y throw siguen valiendo como nombres.
+var o = {try: 1, catch: 2, throw: 3};
+var throw = o.try + o.catch + o.throw;
+console.log("19", throw);
+
+// await dentro de un try.
+function waits() { try { await wait(0.01); throw "late"; } catch (e) { return e.message; } }
+console.log("20", waits());
+try { await wait(0.01); [1][4]; } catch (e) { console.log("21", e.message); }
+
+// Un error ya recogido no tapa el siguiente de la misma línea.
+var nothing = null;
+try { missing(); } catch (e) { console.log("22", e.message); } try { nothing(); } catch (e) { console.log("23", e.message); }
+try { missing(1); } catch (e) { console.log("24", e.message); } try { nothing(1); } catch (e) { console.log("25", e.message); }

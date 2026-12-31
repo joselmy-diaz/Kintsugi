@@ -1,0 +1,36 @@
+{
+    "files.associations": {
+        "*.docx": "openxml",
+        "array": "c",
+       "string": "c",
+        "string_view": "c",
+        "span": "c",
+        "any": "c",
+        "complex": "c",
+        "ranges": "c",
+        "vector": "c",
+        "chono": "c",
+        "variant": "c",
+        "csttset": "c",
+        "__locale": "c",
+        "__node_handle": "c"
+    },
+    "C_Cppes.associations": {
+        "*.docx": "openxml",
+        "array": "c",
+        "string": "c",
+        "string_view": "c",
+        "span": "c",
+        "any": "c",
+        "complex": "c",
+        "ranges": "c",
+        "vector": "c",
+        "chrono": "c",
+        "variant": "c",
+        "cstdlib": "c",
+        "bitset": "c",
+        "__": "c",
+        "__node": "c"
+    },
+    "C_Cpp.errorSquiggle.errorSquiggles": "disabled"
+}

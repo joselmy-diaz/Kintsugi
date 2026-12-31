@@ -1,0 +1,29 @@
+// Un programa sin instalar que hace lo que se le pide y dice qué da cada cosa.
+// client.pz -- OPERACIÓN...   ej.: connect:URL|TOKEN read:home.a wait:home.a|5 get
+!# import "daemon"
+!# permission state.read "home.*"
+!# permission state.write "home.*"
+!# permission state.delete "home.*"
+!# connect "store" in store
+for (var i = 0; i < args().length; i += 1) {
+    var order = args()[i];
+    var at = order.indexOf(":");
+    var name = at < 0 ? order : order.slice(0, at);
+    var rest = at < 0 ? [] : order.slice(at + 1).split("|");
+    var r = "?";
+    if (name == "connect") { r = rest.length > 1 ? daemon.connect(rest[0], rest[1]) : daemon.connect(rest[0]); }
+    if (name == "connected") { r = daemon.connected(); }
+    if (name == "close") { r = daemon.close(); }
+    if (name == "remotes") { r = daemon.remotes(); }
+    if (name == "info") { r = daemon.info(); }
+    if (name == "read") { r = daemon.read(rest[0]); }
+    if (name == "write") { r = daemon.write(rest[0], from_json(rest[1])); }
+    if (name == "delete") { r = daemon.delete(rest[0]); }
+    if (name == "wait") { console.log("waiting"); r = daemon.wait(rest[0], number(rest[1])); }
+    if (name == "modules") { r = daemon.modules().map(m => m.name); }
+    if (name == "get") { r = store.value; }
+    if (name == "set") { r = store.set(from_json(rest[0])); }
+    if (name == "spin") { console.log("calling"); r = store.spin(); }
+    if (name == "namespace") { r = daemon.namespace(); }
+    console.log(name, "=>", to_json(r));
+}

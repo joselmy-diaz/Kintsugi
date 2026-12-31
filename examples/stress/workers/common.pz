@@ -1,0 +1,44 @@
+// Lo que comparten todos los trabajadores. stress.pz lo pega detrás de la
+// cabecera (los !# connect y las variables de cada uno) y delante del
+// trabajador; luego lo ejecuta en otro proceso con vm.run.
+
+// El demonio corta a partir de 2000 llamadas a módulos por segundo de reloj
+// y por conexión: pace() no deja pasar de RATE en el mismo segundo.
+var pace_second = 0;
+var pace_used = 0;
+function pace() {
+    var s = math.floor(time());
+    if (s != pace_second) {
+        pace_second = s;
+        pace_used = 0;
+    }
+    if (pace_used >= RATE) {
+        await wait(pace_second + 1 - time() + 0.002);
+        pace_second = math.floor(time());
+        pace_used = 0;
+    }
+    pace_used += 1;
+}
+
+// Espera hasta el instante START (now() es el mismo reloj en todos los procesos).
+function start_together() {
+    var late = now() - START;
+    if (late < 0) { await wait(0 - late); }
+    return late > 0 ? late : 0;
+}
+
+// Media, p99 y máximo de una lista de tiempos (en segundos).
+function stats(list) {
+    if (list.length == 0) { return {avg: 0, p99: 0, max: 0}; }
+    var sorted = list.slice(0).sort();
+    var sum = sorted.reduce((s, x) => s + x, 0);
+    var at = math.min(sorted.length - 1, math.floor(sorted.length * 0.99));
+    return {avg: sum / sorted.length, p99: sorted[at], max: sorted[sorted.length - 1]};
+}
+
+// La última línea que lee stress.pz: RESULT clave=valor clave=valor...
+function report(values) {
+    var line = "RESULT";
+    for (k in values) { line += " " + k + "=" + values[k]; }
+    console.log(line);
+}

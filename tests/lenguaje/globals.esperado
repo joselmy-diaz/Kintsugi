@@ -1,0 +1,6 @@
+type: null boolean number number string
+type: array object function function waiter
+env: string true
+args: [] array
+item 1
+item 2

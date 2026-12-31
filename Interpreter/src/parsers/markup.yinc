@@ -1,0 +1,68 @@
+// ============================================================================
+// MARCADO EN LOS SCRIPTS
+// ============================================================================
+// Los tokens los produce MarkupScanner.c. Cada elemento se compila como una
+// llamada a la función `element` del plugin que da el marcado (`markup yes` en
+// su descriptor, plugin_info.h):  M.element(etiqueta, {atributos}, [hijos])
+//
+//   <text size={t}>Hola {n}</text>
+//     -> M.element("text", {size: t}, ["Hola ", n])
+//
+// Un objeto no guarda en qué orden se escribieron sus claves, y entre
+// utilidades gana la última. Con dos atributos o más va un cuarto argumento
+// con el orden: sus nombres ("p-4 bg-surface") o, si hay {...props}, un
+// arreglo con lo de cada tramo: los nombres, [el valor de class] y el objeto.
+//
+//   <row p-4 {...props} gap-2/>
+//     -> M.element("row", {p-4, ...props, gap-2}, [], ["p-4", props, "gap-2"])
+//
+// Una etiqueta que empieza en mayúscula o tiene un punto (<Tarjeta/>,
+// <ui.Cabecera/>) es una variable (también las de un módulo importado, que
+// modules/import.c renombra a $N$Tarjeta): una función componente, que recibe los
+// atributos (y sus hijos en props.children) y devuelve lo que da `element`,
+// o directamente un objeto de esos ya construido.
+
+%type markup_attrs { size_t }
+%type markup_children { size_t }
+
+markup_open ::= TAG_OPEN(T). { markupOpen(c, T); }
+markup_head ::= markup_open markup_attrs(N). { emitObjectLiteral(c, N); }
+
+markup_attrs(A) ::= . { A = 0; }
+markup_attrs(A) ::= markup_attrs(L) markup_attr. { A = L + 1; }
+// {...props}: los campos del objeto, como atributos.
+%type attrs_spread { size_t }
+attrs_spread(A) ::= markup_attrs(L) EXPR_OPEN ELLIPSIS. { A = objectSpreadOpen(c, L); }
+markup_attrs(A) ::= attrs_spread(S) expr EXPR_CLOSE. { markupSpread(c); A = S; }
+
+%type attr_name { int }   // ¿es class?
+attr_name(A) ::= ATTR_NAME(N). { A = markupAttrName(c, N); }
+markup_attr ::= attr_name(N) STRING(V). {
+    emitPushValue(c->bc, token_value(V));
+    if (N) markup_order_add(c, 'k', token_text(V));
+}
+markup_attr ::= attr_name(N) EXPR_OPEN expr EXPR_CLOSE. { if (N) markup_order_class(c); }
+markup_attr ::= attr_name BIND_PATH(V). { emitBindPath(c, token_text(V)); }
+
+markup_element ::= markup_head TAG_SELF_CLOSE. {
+    emitMakeArray(c->bc, 0);
+    markup_element_call(c);
+}
+markup_element ::= markup_head TAG_END markup_children(N) TAG_CLOSE. {
+    arrayFinish(c, N);
+    markup_element_call(c);
+}
+
+// <>...</>: sus hijos, sin una caja (un arreglo).
+markup_element ::= FRAGMENT_OPEN markup_children(N) TAG_CLOSE. { arrayFinish(c, N); }
+
+markup_children(A) ::= . { A = 0; }
+markup_children(A) ::= markup_children(L) markup_child. { A = arrayElement(c, L); }
+
+markup_child ::= MARKUP_TEXT(T). { emitPushValue(c->bc, token_value(T)); }
+markup_child ::= EXPR_OPEN expr EXPR_CLOSE.
+// {/* comentario */}: no aporta nada (MAKE_ARRAY descarta los null)
+markup_child ::= EXPR_OPEN EXPR_CLOSE. { emitPushNull(c->bc); }
+markup_child ::= markup_element.
+
+primary ::= markup_element.

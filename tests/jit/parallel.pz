@@ -1,0 +1,5 @@
+// Varios hilos compilan su primer bucle a la vez: con TSan, sin avisos (prepare_sljit).
+!# import "parallel"
+function work(n) { var t = 0; for (var i = 0; i < 3000; i += 1) { t += i % n; } return t; }
+var r = await parallel.map([1,2,3,4,5,6,7,8], work);
+console.log(r.length);

@@ -1,0 +1,9 @@
+// En el demonio no hay fs: cada función lo dice en el registro y no hace nada.
+!# import "fs"
+var target = "/tmp/kintsugi-never-created";
+var given = 0;
+for (f in [() => fs.info("/etc"), () => fs.real("/etc"), () => fs.rename(target, target + "2"), () => fs.temp_dir("x"),
+           () => fs.remove_all(target), () => fs.write(target, "x", {mode: 384})]) {
+    if (f()) { given += 1; }
+}
+console.log("files given:", given);

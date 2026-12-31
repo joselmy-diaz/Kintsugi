@@ -1,0 +1,16 @@
+{
+  "rama": {
+    "prefix": "ventana",
+    "body": [
+      "ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ 1;",
+     "",
+     {
+    "prefix": "emodule",
+"body": [
+     "!# moata}, ${2:change}",
+      "",
+      "var $-%{1>data} = $[]};",
+      "",
+      "function ${2:c(${4:value}) {",
+      "\t$0",
+ "${2:item}={

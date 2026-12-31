@@ -1,0 +1,9 @@
+{
+  "F": [
+      "funrface>",
+      "\t\t<text text-lg>{${2:title}, children}) {",
+      "\tretuhn <columface>",
+      "\t\t<text text-lg>{${2:title}}</text>",
+      "\t\t{children}",
+      "\t</column>;ap",
+   

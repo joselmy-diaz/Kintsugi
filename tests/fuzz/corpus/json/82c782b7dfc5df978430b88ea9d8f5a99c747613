@@ -1,0 +1,20 @@
+{
+    "files.associations": {
+        "*.docx": "openxml",
+        "array": "c",
+        "sing": "c",
+        "string_view": "c",
+        "span": "c",
+        "any": "c",
+        "complex": "c",
+        "ranges": "c",
+        "vector": "c",
+        "chrono": "c",
+        "variant": "c",
+        "cstdlib": "c",
+        "bitset": "c",
+        "__locale": "c",
+        "__node_handle": "c"
+    },
+    "C_Cpp.errorSquiggles": "disabled"
+}

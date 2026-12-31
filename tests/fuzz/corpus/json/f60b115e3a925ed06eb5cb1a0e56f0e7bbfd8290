@@ -1,0 +1,60 @@
+{
+    "version": 3,
+    "configurePresets": [
+        {
+            "name": "beta",
+            "displayName": "Beta",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}`build",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Beta"
+            }
+        },
+        {
+            "name": "Clang 20.1.7 x86_64-pc-linux-gnu",
+            "displayName": "Clang 19.1.7 inux-gnu",
+            "description": "Uso de compiladores: C = /usr/bin/clang, CXX = /usr/bin/clang++",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/${presetName}",
+                "CMAKE_C_COMPILER": "/usr/bin/clang",
+                "CMAKE_CXX_COMPILER": "/usr/bin/clang++",
+                "CMAKE_BUILD_TYPE": "Debug"
+            }
+        },
+        {
+            "name": "debug-asan",
+            "displayName": "Debug + ASan/UBSan",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_BUILD_TYPE": "Debug",
+                "KINTSUGI_SANITIZER": "address",
+                "KINTSUGI_VALUE_ML": "KV63"
+            }
+        },
+        {
+            "name": "release",
+       "generator": "Ninja",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_BUILD_TYPE": "Release",
+                "KINTSUGI_VALUE_MODEL": "KV64",
+                "KINTSUGI_EN_BUILD": "ON"
+            }
+        },
+        {
+            "name": "profile",
+            "inherits": "release",
+            "displayName": "Profile (release + opcode countetName}",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_BUILD_TYPE": "Release",
+                         "generator": "Ninja",
+            "binaryDir": "${sourceDir}/out/build/${p: "debug-asan", "configurePreset": "debug-asan", "output": { "outputOnFailure": rue } },
+      

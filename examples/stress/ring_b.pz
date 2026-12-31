@@ -1,0 +1,8 @@
+// Caso 2: la otra mitad del círculo (ver ring_a.pz).
+!# module
+!# export ping, back
+!# connect "ring_a" in ring_a
+
+function ping() { return "b"; }
+
+function back() { return ring_a.ping(); }

@@ -1,0 +1,29 @@
+// vm.run: código en otro proceso, sin bloquear; salida, errores y plazo.
+
+!# import "vm"
+
+var r = await vm.run("var x = 6 * 7;\nconsole.log(\"x =\", x);");
+console.log(r.ok, r.code, r.timed_out, r.output.trim());
+
+// No compila: sale con 1 y el error va en la salida.
+var broken = await vm.run("let = ;");
+console.log(broken.ok, broken.code, broken.output.includes("Syntax error"));
+
+// Un bucle sin fin se termina al pasar el plazo.
+var t0 = now();
+var slow = await vm.run("while (true) { }", {timeout: 0.5});
+console.log(slow.ok, slow.timed_out, now() - t0 < 5);
+
+// Es una espera: el script sigue mientras tanto.
+var w = vm.run("console.log(\"later\");");
+console.log("not blocked", check(w));
+console.log((await w).output.trim(), check(w));
+
+// Varios a la vez.
+var a = vm.run("console.log(1);");
+var b = vm.run("console.log(2);");
+console.log((await a).output.trim(), (await b).output.trim());
+
+// dir: la carpeta del archivo temporal (sus rutas ./ son de ahí).
+var here = await vm.run("!# import \"fs\"\nconsole.log(fs.exists(\"./vm_run.pz\"));", {dir: "."});
+console.log(here.output.trim());

@@ -1,0 +1,38 @@
+// Un módulo con un dato de cada tipo: lo que se guarda al reiniciar el demonio.
+!# module
+!# export nothing, yes, no, zero, small, negative, big, biggest, decimal, tiny, huge, empty_text, text, long_text, empty_list, list, empty_object, object, nested, many, with_function, untouched, fill, describe, deepen, deep
+var nothing = "initial";
+var yes = null; var no = null;
+var zero = null; var small = null; var negative = null; var big = null; var biggest = null;
+var decimal = null; var tiny = null; var huge = null;
+var empty_text = null; var text = null; var long_text = null;
+var empty_list = null; var list = null;
+var empty_object = null; var object = null;
+var nested = null; var many = null;
+var with_function = "initial";
+var untouched = {from: "the code"};
+var deep = null;
+
+function fill() {
+    nothing = null; yes = true; no = false;
+    zero = 0; small = 7; negative = -300; big = 9007199254740993; biggest = 9223372036854775807;
+    decimal = 0.1; tiny = 0.000000000000000000001; huge = 123456789012345678901234567890.5;
+    empty_text = ""; text = "ñandú 😀 \"quotes\" \\ \n\t end";
+    long_text = "";
+    for (var i = 0; i < 3000; i += 1) { long_text += "abcdefghij"; }
+    empty_list = []; list = [1, "two", 3.5, true, [], {}];
+    list.push(null);   // en un literal, null no se guarda
+    empty_object = {}; object = {a: 1, "with space": 2, "ñ": [3], "": 4};
+    nested = {rows: [[1, [2, [3, {x: {y: null}}]]], {k: {k: {k: "k"}}}]};
+    many = [];
+    for (var i = 0; i < 2000; i += 1) { many.push(i * 1.5); }
+    with_function = {run: x => x + 1};
+    return true;
+}
+function deepen(n) { deep = "bottom"; for (var i = 0; i < n; i += 1) { deep = i % 2 == 0 ? [deep] : {d: deep}; } return n; }
+// Tipos, que el JSON no distingue del todo, y operaciones que usan el valor de verdad.
+function describe() {
+    return [nothing, yes, no, zero, small, negative, big, biggest, decimal, tiny, huge, empty_text, text, long_text, empty_list,
+            list, empty_object, object, nested, many, untouched].map(v => type(v)).concat([small + 1, biggest - 1, text.length, long_text.length,
+            many.length, many[1999], decimal * 3, object["ñ"][0], nested.rows[1].k.k.k, list[1] + "!", yes && !no]);
+}

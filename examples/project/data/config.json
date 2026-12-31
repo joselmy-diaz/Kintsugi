@@ -1,0 +1,4 @@
+{
+    "title": "project",
+    "tasks": ["Run main.pz", "Change data/config.json", "Add a function to lib/format.pz"]
+}

@@ -1,0 +1,7 @@
+// Módulo para files.pz: sus nombres no chocan con los del programa.
+var cuenta = 100;
+function doble(x) { return x * 2; }
+function sumar() { cuenta = cuenta + 1; return cuenta; }
+function Etiqueta({texto, tam = 12}) { return texto + "/" + tam; }
+function usarEtiqueta() { return Etiqueta({texto: "hola"}); }
+console.log("cargando contador");

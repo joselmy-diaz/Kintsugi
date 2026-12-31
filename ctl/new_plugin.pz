@@ -1,0 +1,80 @@
+// kintsugictl init --plugin NOMBRE [CARPETA]: un plugin en C que se compila con
+// el SDK (docs/vm/SDK.md), con la plantilla de ctl/template_plugin/. {{name}} es
+// el nombre del plugin, en los textos y en los nombres de los archivos.
+!# export create
+!# import "fs"
+!# import "./messages.pz" in msg
+
+var LETTERS = "abcdefghijklmnopqrstuvwxyz";
+
+function usage() {
+    console.log("Usage: kintsugictl init --plugin NAME [DIR]\n" +
+        "  Create a plugin in C in DIR (default: ./NAME): CMakeLists.txt, src/NAME.c,\n" +
+        "  NAME.plugin, a test and README.md. Nothing is overwritten.\n" +
+        "  NAME: lowercase letters, digits and _ (it is what scripts import).\n" +
+        "  Guide: docs/vm/SDK.md");
+}
+
+function valid(name) {
+    if (name.length == 0 || name.length > 31 || !LETTERS.includes(name.slice(0, 1))) { return false; }
+    for (var i = 0; i < name.length; i += 1) {
+        if (!(LETTERS + "0123456789_").includes(name.slice(i, i + 1))) { return false; }
+    }
+    return true;
+}
+
+function create(rest) {
+    var words = [];
+    for (a in rest) {
+        if (a == "-h" || a == "--help") { usage(); return 0; }
+        if (a == "--plugin") { continue; }
+        if (a.startsWith("-")) {
+            msg.error("unknown option " + a + " with --plugin");
+            usage();
+            return 1;
+        }
+        words.push(a);
+    }
+    if (words.length == 0 || words.length > 2) {
+        msg.error("init --plugin takes a name and, if you want, a folder");
+        usage();
+        return 1;
+    }
+    var name = words[0];
+    if (!valid(name)) {
+        msg.error("\"" + name + "\" is not a valid name: lowercase letters, digits and _, starting with a letter");
+        return 1;
+    }
+    var dir = words.length == 2 ? words[1] : name;
+    var root = dir.startsWith("/") ? dir : fs.cwd() + "/" + dir;
+    if (fs.exists(root) && !fs.is_dir(root)) {
+        msg.error(dir + " exists and is not a folder");
+        return 1;
+    }
+    var files = ctl.files("plugin/").map(f => ({
+        path: f.name.slice(7).replaceAll("{{name}}", name),
+        text: f.text.replaceAll("{{name}}", name)
+    }));
+    // Nunca sobrescribir: antes de crear nada, mirar si alguno existe.
+    var existing = files.filter(f => fs.exists(root + "/" + f.path));
+    if (existing.length > 0) {
+        msg.error(dir + " already has some of the files of a plugin; nothing was created:");
+        for (f in existing) { console.stderr("  " + dir + "/" + f.path); }
+        return 1;
+    }
+    for (f in files) {
+        var path = root + "/" + f.path;
+        var folder = path.slice(0, path.length - path.split("/").pop().length - 1);
+        if (!fs.mkdir(folder) || !fs.write(path, f.text)) {
+            msg.error("could not create " + dir + "/" + f.path);
+            return 1;
+        }
+    }
+    msg.ok("Created the plugin " + name + " in " + dir);
+    console.log("\n" + (dir.includes(" ") ? "  cd \"" + dir + "\"" : "  cd " + dir) + "\n" +
+        "  cmake -B build && cmake --build build     build it\n" +
+        "  ctest --test-dir build                    test it\n" +
+        "  cmake --install build                     install it in that Kintsugi\n\n" +
+        "  Next steps: README.md (guide: docs/vm/SDK.md)");
+    return 0;
+}

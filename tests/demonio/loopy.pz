@@ -1,0 +1,11 @@
+// Un módulo cuyas funciones no acaban, dentro de una función nativa (map).
+!# module
+!# export spin, sleep, fine // hidden is private, only for tests
+/*
+!# export commented
+*/
+function spin() { [1, 2, 3].map(x => { while (true) { x += 1; } return x; }); return 1; }
+function sleep() { [1].map(x => { await wait(600); return x; }); return 1; }
+function fine() { return [1, 2].map(x => x * 2); }
+function hidden() { return "secret"; }
+function commented() { return "secret"; }

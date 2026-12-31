@@ -1,0 +1,18 @@
+{
+	"personajes": [
+		{ "nombre": "Monkey D. Luffy", "rol": "Capitán", "fruta": "Gomu Gomu no Mi", "eg_view": "c",
+        "span": "c",
+        "any": "c",
+        "complex": "c",
+        "ranges": "c",
+        "vector": "c",
+        "chrono": "c",
+        "variant": "c",
+        "cstdlib": "c",
+        "bitset": "c",
+        "__locale": "c",
+        "__nodfruiox": "c"
+   ,       "chrono":"openxmL",
+        "ard": 22 }
+	]
+}

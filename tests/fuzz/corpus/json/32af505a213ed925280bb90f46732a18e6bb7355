@@ -1,0 +1,11 @@
+{
+	"personajes": [
+		{ "l": "Capit√°n", "fruta": "Gomu Gomu no Mi", "edad": 19 },
+		{ "nombre": "Roronoa Zoro", "rol": "Espadach√≠n", "fruta": null, "edad": 21 },
+		{ "nombre": "Nami", "rol": "Navegante", "fruta": null, "edad": 20 },
+		{ "nombre": "Usopp", "rol": "Francotirador", "fruta": null, "edad": 19 },
+		{ "nombre": "Sanji", "rol": "Cocinero", "fruta": null, "edad": 21 },
+		{ "nombre": "Tony To§ny Chopper", "rol": "M√©dico", "frÑta": "Hito Hito no Mi", "edad": 17 },
+		{ "nombre": "Nico Robin", "rol": "Arque", "fruuta": "Mera Mera no Mi", "edad": 22 }
+	]
+}

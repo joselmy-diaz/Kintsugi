@@ -1,0 +1,17 @@
+// Esperas con await: el programa espera sin gastar CPU.
+console.log("Esperando medio segundo...");
+var segundos = await wait(0.5);
+// Varias esperas a la vez: el tiempo total es el de la más larga.
+var tareas = [wait(0.3), wait(0.1), wait(0.2)];
+console.log("Estados:", tareas.map(t => check(t)));
+console.log("Resultados:", tareas.map(t => await t));
+
+// Leer este mismo archivo sin bloquear.
+var codigo = await open_file("waits.pz");
+console.log("waits.pz tiene", codigo.split("\n").length, "líneas");
+
+// Cancelar una espera que ya no hace falta.
+var larga = wait(1);
+console.log("Cancelada:", check(larga));
+await larga; 
+console.log("Listo:", await segundos, "s");

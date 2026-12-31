@@ -1,0 +1,173 @@
+// Las órdenes de desarrollo de kintsugictl:
+//
+//   kintsugictl check [ARCHIVO|CARPETA...] [--strict]
+//   kintsugictl test  [ARCHIVO|CARPETA...] [--timeout S] [-v]
+//   kintsugictl init --plugin NOMBRE [CARPETA]   (new_plugin.pz)
+//
+// Un programa aparte de ctl.pz: va compilado dentro de kintsugictl y solo se
+// carga al pedir una de ellas (ctl.dev). Termina con 1 si algo falla, para
+// usarlas en un script o en integración continua.
+!# import "fs"
+!# import "vm"
+!# import "./new_plugin.pz" in plugin
+
+var color = console.tty("stdout") && !env("NO_COLOR");
+var SKIP = ["out", "build", "node_modules"];   // carpetas que no se miran
+var AT_ONCE = 4;                               // pruebas a la vez
+
+function paint(text, code) { return color ? "\e[" + code + "m" + text + "\e[0m" : text; }
+function plural(n, word) { return n + " " + word + (n == 1 ? "" : "s"); }
+function absolute(path) { return path.startsWith("/") ? path : fs.cwd() + "/" + path; }
+
+function fail(text) {
+    console.stderr("✖ " + text);
+    exit(1);
+}
+
+// Los archivos de `path` (o él mismo) que cumplen `wanted`, en `found`. Una
+// ruta que se pide a mano se toma sin mirar el nombre.
+function collect(path, wanted, found) {
+    for (e in fs.list(absolute(path))) {
+        var inside = path == "." ? e.name : path + "/" + e.name;
+        if (e.dir) {
+            if (!SKIP.includes(e.name)) { collect(inside, wanted, found); }
+        } else if (wanted(e.name)) {
+            found.push(inside);
+        }
+    }
+}
+
+function files_of(paths, wanted) {
+    var found = [];
+    for (p in paths.length > 0 ? paths : ["."]) {
+        var clean = p.length > 1 && p.endsWith("/") ? p.slice(0, p.length - 1) : p;
+        if (fs.is_dir(absolute(clean))) {
+            collect(clean, wanted, found);
+        } else if (!fs.exists(absolute(clean))) {
+            fail(p + " does not exist");
+        } else {
+            found.push(clean);
+        }
+    }
+    return found;
+}
+
+// ---------------------------------------------------------------------------
+// check: compila cada .pz sin ejecutarlo ni escribir nada
+// ---------------------------------------------------------------------------
+
+function check(argv) {
+    var strict = false;
+    var paths = [];
+    for (a in argv) {
+        if (a == "--strict") { strict = true; }
+        else if (a == "-h" || a == "--help") {
+            console.log("kintsugictl check [FILE|DIR...] [--strict]\n\n" +
+                "Compiles every .pz of the folders (by default, the current one) without running\n" +
+                "it or writing anything, and shows its errors and warnings. In the tags it checks\n" +
+                "what is written as it is: <row colr=\"red\"/>, not <row gap={n}/>.\n\n" +
+                "  --strict \t Warnings count as errors.");
+            return 0;
+        }
+        else if (a.startsWith("-")) { fail("check: unknown option " + a); }
+        else { paths.push(a); }
+    }
+    // project.pz no es un programa: lo leen los demás .pz de su carpeta.
+    var files = files_of(paths, name => name.endsWith(".pz") && name != "project.pz");
+    // Un archivo que incluyen varios programas cuenta una vez.
+    var wrong = {};
+    var warnings = 0;
+    for (f in files) {
+        var r = ctl.compile(absolute(f), {markup: true});
+        warnings += r.warnings || 0;
+        if (!r.ok) { wrong[r.file ?? f] = true; }
+        for (m in r.markup ?? []) { wrong[m] = true; }
+    }
+    var broken = wrong.keys().length;
+    var bad = broken > 0 || (strict && warnings > 0);
+    console.log(paint(bad ? "✖" : "✔", bad ? "31" : "32") + " " + plural(files.length, "file") + ", " +
+        broken + " with errors, " + plural(warnings, "warning"));
+    return bad ? 1 : 0;
+}
+
+// ---------------------------------------------------------------------------
+// test: cada *_test.pz en su proceso
+// ---------------------------------------------------------------------------
+
+// Falla si sale con otro código, si se pasa del tiempo, si una prueba de
+// lib/test.pz falla ("FAIL ...") o si la VM dice un error ("❌ ...").
+function problem(r, timeout) {
+    if (r.timed_out) { return "more than " + timeout + " s"; }
+    var lines = r.output.split("\n");
+    var failed = lines.filter(l => l.startsWith("FAIL ")).length;
+    if (failed > 0) { return failed + " failed"; }
+    if (lines.some(l => l.includes("❌"))) { return "errors while running"; }
+    if (r.code != 0) { return "exit code " + r.code; }
+    return null;
+}
+
+function test(argv) {
+    var timeout = 30;
+    var verbose = false;
+    var paths = [];
+    var i = 0;
+    while (i < argv.length) {
+        var a = argv[i];
+        if (a == "--timeout") {
+            i += 1;
+            timeout = i < argv.length ? number(argv[i]) : null;
+            if (timeout == null || !(timeout > 0)) { fail("test: --timeout needs a number of seconds"); }
+        }
+        else if (a == "-v" || a == "--verbose") { verbose = true; }
+        else if (a == "-h" || a == "--help") {
+            console.log("kintsugictl test [FILE|DIR...] [--timeout S] [-v]\n\n" +
+                "Runs every *_test.pz of the folders (by default, the current one), each one in\n" +
+                "its own process and without a screen. A file fails if one of its tests fails, if\n" +
+                "the VM reports an error, if it exits with a code or if it takes too long.\n\n" +
+                "  --timeout S \t Seconds for each file (30).\n" +
+                "  -v \t\t Show the output of the files that pass too.\n\n" +
+                "A test file:\n\n" +
+                "  !# import \"test\" in t\n" +
+                "  t.test(\"adds\", () => { t.equal(1 + 1, 2); });");
+            return 0;
+        }
+        else if (a.startsWith("-")) { fail("test: unknown option " + a); }
+        else { paths.push(a); }
+        i += 1;
+    }
+    var files = files_of(paths, name => name.endsWith("_test.pz"));
+    if (files.length == 0) { fail("test: there are no *_test.pz files"); }
+
+    // Hasta AT_ONCE a la vez; los resultados salen en el orden de los archivos.
+    var running = [];
+    var started = 0;
+    var broken = 0;
+    var begin = now();
+    for (f in files) {
+        while (started < files.length && running.length < AT_ONCE) {
+            running.push(vm.run("", {file: absolute(files[started]), timeout: timeout}));
+            started += 1;
+        }
+        var r = await running[0];
+        running = running.slice(1);
+        var why = problem(r, timeout);
+        if (why != null) { broken += 1; }
+        console.log(paint(why == null ? "✔" : "✖", why == null ? "32" : "31") + " " + f +
+            (why == null ? "" : ": " + why));
+        if ((why != null || verbose) && r.output != "") {
+            console.log(r.output.trim().split("\n").map(l => "    " + l).join("\n"));
+        }
+    }
+    var seconds = (now() - begin).toFixed(1);
+    console.log("\n" + plural(files.length, "file") + ", " + broken + " failed (" + seconds + " s)");
+    return broken > 0 ? 1 : 0;
+}
+
+var argv = args();
+function order(name, rest) {
+    if (name == "check") { return check(rest); }
+    if (name == "init") { return plugin.create(rest); }
+    return test(rest);
+}
+var code = order(argv[0], argv.slice(1));
+if (code != 0) { exit(code); }

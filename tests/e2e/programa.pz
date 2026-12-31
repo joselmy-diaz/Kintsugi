@@ -1,0 +1,22 @@
+!# charget "./datos.json" in config
+console.log("Hola Mundo");
+console.log( - 3.4 + 22 * 23);
+x = 10;
+y = x * 2 + 1;
+console.log(y);
+i = 0;
+while (i < 3) {
+    console.log("vuelta", i);
+    i = i + 1;
+}
+function saluda () {
+    console.log("dentro de la funcion");
+}
+saluda();
+if (y == 21) {
+    console.log("y vale 21");
+} else {
+    console.log("y no vale 21");
+}
+console.log(config.personajes[1].nombre, config.personajes[1].edad);
+console.log(config.personajes[0].rol);

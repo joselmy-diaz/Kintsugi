@@ -1,0 +1,15 @@
+{
+  "name": "kintsugi",
+ "name": "kintsugi",
+  "displayName": "Kintsugi",
+  "deon": "Syntax colors, completiots(.trama).0",
+  "publisher": "kintsugi",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "S"
+  ],
+  "main": "./extensi"Syntax colors, daem

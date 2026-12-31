@@ -1,0 +1,279 @@
+// neural — redes neuronales pequeñas: crearlas, usarlas, cambiar el código de
+// cada neurona y llevar su ciclo (con pausa).
+//
+//   !# import "neural" in neural
+//   var net = neural.create([7, 8, 3]);              // 7 entradas, 8 ocultas, 3 salidas
+//   var out = neural.run(net, inputs);               // una lista de 3 números
+//   neural.set_code(net, 1, 4, "max(sum, 0)");       // la neurona 4 de la capa 1
+//
+//   var clock = neural.clock(0.1);                   // un ciclo cada 100 ms
+//   for i in neural.tick(clock, dt) { ... }          // los ciclos que tocan
+//   clock.cycle = 0.5; clock.paused = true;          // más lento; en pausa
+//   neural.step(clock);                              // uno solo, en pausa
+//
+// Para guardarlas y abrirlas (.onnx): "neural/onnx"; para añadir y quitar neuronas,
+// capas y bloques, "neural/edit"; y para que partinIde vea y cambie
+// las de un programa en marcha, "neural/link".
+//
+// Una capa puede ser un bloque de código (neural/formula.pz): sin pesos, unas líneas que
+// calculan sus valores con los de la anterior. En él, net.code[capa] es su texto y no una lista.
+//
+// Cada neurona suma sus entradas, cada una por su peso, más un número suyo
+// (el sesgo). Con esa suma (`sum`) su código calcula lo que vale: una fórmula
+// (neural/formula.pz) o el nombre de una de PRESETS.
+!# export PRESETS, create, run, copy, child, same_shape, set_code, set_block, is_block, weight_at, pack, unpack, check, clock, tick, step
+!# import "neural/formula" in formula
+
+var PRESETS = {
+    softsign: "sum / (1 + abs(sum))",
+    tanh: "tanh(sum)",
+    sigmoid: "1 / (1 + exp(-sum))",
+    relu: "max(sum, 0)",
+    leaky: "sum > 0 ? sum : sum * 0.01",
+    linear: "sum",
+    step: "sum > 0 ? 1 : 0"
+};
+
+// Las más usadas, sin pasar por el evaluador. softsign (null) va dentro de run.
+// Una función y no un objeto con ellas: así también valen en los trabajos de
+// "parallel", a los que solo llegan las variables globales que son datos.
+function fast(name) {
+    switch (name) {
+        case "tanh": return sum => {
+            var e = math.exp(math.clamp(sum, -20, 20) * 2);
+            return (e - 1) / (e + 1);
+        };
+        case "sigmoid": return sum => 1 / (1 + math.exp(0 - sum));
+        case "relu": return sum => sum > 0 ? sum : 0;
+        case "leaky": return sum => sum > 0 ? sum : sum * 0.01;
+        case "linear": return sum => sum;
+        case "step": return sum => sum > 0 ? 1 : 0;
+    }
+    return null;   // softsign
+}
+
+// Un número al azar alrededor de 0: casi siempre pequeño, a veces grande.
+function bell() { return math.random() + math.random() + math.random() + math.random() - 2; }
+
+// {text, cell, error} de un código: su fórmula, la función y qué está mal.
+function build(code) {
+    if (type(code) != "string") { return {error: "the code of a neuron has to be text"}; }
+    var text = PRESETS[code] ?? code.trim();
+    for (name in PRESETS) {
+        if (PRESETS[name] == text) { return {text, cell: fast(name), error: null}; }
+    }
+    var parsed = formula.parse(text);
+    if (parsed.error != null) { return {error: parsed.error}; }
+    return {text, cell: formula.compile(parsed.tree), error: null};
+}
+
+// Qué está mal en un código, o null.
+function check(code) { return build(code).error; }
+
+// sizes: las neuronas de cada capa, con las entradas primero.
+//   weights: seguidos, neurona a neurona (sesgo y luego un peso por entrada).
+//   values: lo que valió cada neurona la última vez, por capas.
+//   code: la fórmula de cada neurona, por capas (cámbiala con set_code).
+//   inputs, outputs: el nombre de cada entrada y salida ([] si no tienen).
+function create(sizes, {code = "softsign", inputs = [], outputs = []}) {
+    var made = build(code);
+    if (made.error != null) {
+        console.stderr("neural.create: " + made.error);
+        made = build("softsign");
+    }
+    var net = {sizes, weights: [], values: [[]], code: [[]], cells: [[]], inputs, outputs};
+    for (var i = 0; i < sizes[0]; i += 1) { net.values[0].push(0); }
+    for (var layer = 1; layer < sizes.length; layer += 1) {
+        net.values.push([]);
+        net.code.push([]);
+        net.cells.push([]);
+        for (var n = 0; n < sizes[layer]; n += 1) {
+            net.values[layer].push(0);
+            net.code[layer].push(made.text);
+            net.cells[layer].push(made.cell);
+            for (var k = 0; k <= sizes[layer - 1]; k += 1) { net.weights.push(bell()); }
+        }
+    }
+    return net;
+}
+
+// Las salidas para esas entradas. Una fórmula que no da un número (la raíz
+// de un negativo...) vale 0.
+function run(net, inputs) {
+    var weights = net.weights;
+    var from = inputs;
+    var at = 0;
+    net.values[0] = inputs;
+    for (var layer = 1; layer < net.sizes.length; layer += 1) {
+        var to = net.values[layer];
+        var cells = net.cells[layer];
+        if (type(cells) == "function") {   // un bloque
+            var made = cells(from);
+            for (var n = 0; n < to.length; n += 1) { to[n] = made[n]; }
+            from = to;
+            continue;
+        }
+        var inside = from.length;
+        for (var n = 0; n < to.length; n += 1) {
+            var sum = weights[at];
+            at += 1;
+            for (var k = 0; k < inside; k += 1) {
+                sum += from[k] * weights[at];
+                at += 1;
+            }
+            var cell = cells[n];
+            if (cell == null) {
+                to[n] = sum / (1 + (sum < 0 ? 0 - sum : sum));
+            } else {
+                var value = cell(sum);
+                to[n] = value - value == 0 ? value : 0;
+            }
+        }
+        from = to;
+    }
+    return from;
+}
+
+// Cambia el código de la neurona n (desde 0) de una capa (desde 1), o de
+// toda la capa si n es null. Da qué está mal, o null si se cambió.
+function set_code(net, layer, n, code) {
+    if (layer < 1 || layer >= net.sizes.length) { return "there is no layer " + layer; }
+    if (is_block(net, layer)) { return "layer " + layer + " is a block: its code goes with set_block"; }
+    if (n != null && (n < 0 || n >= net.sizes[layer])) { return "there is no neuron " + n + " in layer " + layer; }
+    var made = build(code);
+    if (made.error != null) { return made.error; }
+    for (var i = 0; i < net.sizes[layer]; i += 1) {
+        if (n != null && i != n) { continue; }
+        net.code[layer][i] = made.text;
+        net.cells[layer][i] = made.cell;
+    }
+    return null;
+}
+
+function is_block(net, layer) { return type(net.code[layer]) == "string"; }
+
+// Cambia el código de un bloque. Da qué está mal, o null si se cambió.
+function set_block(net, layer, code) {
+    if (layer < 1 || layer >= net.sizes.length || !is_block(net, layer)) { return "layer " + layer + " is not a block"; }
+    if (type(code) != "string") { return "the code of a block has to be text"; }
+    var block = formula.parse_block(code, net.sizes[layer - 1], net.sizes[layer]);
+    if (block.error != null) { return block.error; }
+    net.code[layer] = code;
+    net.cells[layer] = formula.compile_block(block);
+    return null;
+}
+
+// Dónde está en net.weights el peso de la neurona k de la capa anterior en la n de esta
+// (k = -1: su sesgo).
+function weight_at(net, layer, n, k) {
+    var at = 0;
+    for (var before = 1; before < layer; before += 1) {
+        if (!is_block(net, before)) { at += net.sizes[before] * (net.sizes[before - 1] + 1); }
+    }
+    return at + n * (net.sizes[layer - 1] + 1) + 1 + k;
+}
+
+// Lo que define una red, sin las funciones de sus neuronas: así cabe en un mensaje, en un
+// JSON o en un trabajo de "parallel".
+function pack(net) { return {sizes: net.sizes, weights: net.weights, code: net.code, inputs: net.inputs, outputs: net.outputs}; }
+
+// Y la red otra vez: {net, error}. Lo que llega puede ser de fuera: se mira todo.
+function unpack(data) {
+    var no = text => ({net: null, error: text});
+    if (type(data) != "object" || type(data.sizes) != "array" || type(data.weights) != "array" || type(data.code) != "array") { return no("it is not a network"); }
+    var sizes = data.sizes;
+    if (sizes.length < 2 || data.code.length != sizes.length || sizes.some(size => type(size) != "number" || size < 1 || math.floor(size) != size)) {
+        return no("the sizes of its layers are wrong");
+    }
+    var names = (list, size) => type(list) == "array" && list.length == size && list.every(one => type(one) == "string") ? list : [];
+    var net = {sizes, weights: data.weights, values: [], code: [[]], cells: [[]],
+               inputs: names(data.inputs, sizes[0]), outputs: names(data.outputs, sizes[sizes.length - 1])};
+    var count = 0;
+    for (var layer = 0; layer < sizes.length; layer += 1) {
+        var values = [];
+        for (var n = 0; n < sizes[layer]; n += 1) { values.push(0); }
+        net.values.push(values);
+        if (layer == 0) { continue; }
+        var code = data.code[layer];
+        if (type(code) == "string") {
+            net.code.push("");
+            net.cells.push(null);
+            var wrong = set_block(net, layer, code);
+            if (wrong != null) { return no("the block of layer " + layer + " is wrong: " + wrong); }
+            continue;
+        }
+        if (type(code) != "array" || code.length != sizes[layer]) { return no("layer " + layer + " has no code"); }
+        count += sizes[layer] * (sizes[layer - 1] + 1);
+        var last = null;    // casi siempre es el mismo en toda la capa
+        var made = null;
+        var cells = [], texts = [];     // la fórmula, aunque venga el nombre de una de PRESETS
+        for (one in code) {
+            if (one != last || made == null) {
+                made = build(one);
+                last = one;
+            }
+            if (made.error != null) { return no("the code of a neuron is wrong: " + made.error); }
+            cells.push(made.cell);
+            texts.push(made.text);
+        }
+        net.code.push(texts);
+        net.cells.push(cells);
+    }
+    if (data.weights.length != count || data.weights.some(one => type(one) != "number")) { return no("its weights do not fit its layers"); }
+    return {net, error: null};
+}
+
+function copy(net) {
+    // Un bloque es un texto y una función, que no cambian por dentro.
+    return {
+        sizes: net.sizes, weights: net.weights.slice(0), inputs: net.inputs, outputs: net.outputs,
+        values: net.values.map(one => one.slice(0)),
+        code: net.code.map(one => type(one) == "string" ? one : one.slice(0)),
+        cells: net.cells.map(one => type(one) == "function" ? one : one.slice(0))
+    };
+}
+
+// ¿Tienen las dos las mismas capas, con las mismas neuronas?
+function same_shape(a, b) {
+    if (a.sizes.length != b.sizes.length || a.weights.length != b.weights.length) { return false; }
+    for (var layer = 0; layer < a.sizes.length; layer += 1) {
+        if (a.sizes[layer] != b.sizes[layer] || type(a.code[layer]) != type(b.code[layer])) { return false; }
+    }
+    return true;
+}
+
+// Una red nueva con pesos de las dos y algunos cambiados (rate: cuántos, de
+// 0 a 1). El código es el de la primera. Para aprender por evolución. Si no tienen las
+// mismas capas, sus pesos no son de lo mismo: todos salen de la primera.
+function child(a, b, rate) {
+    var net = copy(a);
+    if (!same_shape(a, b)) { b = a; }
+    for (var i = 0; i < net.weights.length; i += 1) {
+        if (math.random() < 0.5) { net.weights[i] = b.weights[i]; }
+        if (math.random() < rate) { net.weights[i] += bell() * 0.6; }
+    }
+    return net;
+}
+
+// ------------------------------------------------------------------ el ciclo
+
+// Un reloj de `cycle` segundos por ciclo. `wait`: lo que lleva del siguiente.
+function clock(cycle) { return {cycle, paused: false, wait: 0, once: 0}; }
+
+// Han pasado `dt` segundos: cuántos ciclos tocan (como mucho 8 de golpe).
+function tick(clock, dt) {
+    if (clock.paused) {
+        var asked = clock.once;
+        clock.once = 0;
+        return asked;
+    }
+    var cycle = math.max(clock.cycle, 0.001);
+    clock.wait += dt;
+    if (clock.wait < cycle) { return 0; }
+    var due = math.floor(clock.wait / cycle);
+    clock.wait = due > 8 ? 0 : clock.wait - due * cycle;
+    return math.min(due, 8);
+}
+
+// Un ciclo más aunque esté en pausa.
+function step(clock) { clock.once += 1; }

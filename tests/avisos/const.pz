@@ -1,0 +1,3 @@
+// Un const no cambia: error al compilar.
+const limit = 3;
+function f() { const inner = 1; inner = 2; }

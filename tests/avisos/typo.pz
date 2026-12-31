@@ -1,0 +1,5 @@
+// Nombres que no existen: el compilador avisa (y compila igual).
+!# charget "./data.json" in config
+var texto = config.name;
+function nunca() { return open_fle("x"); }   // aunque nunca se llame
+console.log(txto);

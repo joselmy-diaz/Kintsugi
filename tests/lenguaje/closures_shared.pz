@@ -1,0 +1,53 @@
+// Una variable que cambia una función de dentro es la misma para las dos.
+function counter() { var n = 0; return {add: () => { n += 1; return n; }, get: () => n}; }
+var c = counter(), d = counter();
+c.add(); c.add(); d.add();
+console.log(c.get(), d.get());
+
+function outer() { var total = 0; [1, 2, 3].forEach(x => { total += x; }); return total; }
+console.log(outer());
+
+// Un parámetro, con valor por defecto y desestructurado.
+function param(a, b = 5) { var f = () => { a = a + 1; b++; }; f(); f(); return [a, b]; }
+console.log(param(1), param(1, 1));
+function fields({x, y = 3}) { (() => { x += 1; y += 1; })(); return x + y; }
+console.log(fields({x: 1}));
+
+// A través de una función de en medio.
+function levels() { var v = "a"; var mid = () => { var low = () => { v = v + "b"; }; low(); low(); }; mid(); return v; }
+console.log(levels());
+
+// En un bucle cada vuelta tiene la suya.
+function loops() {
+    var fs = [];
+    for (i in 3) { var k = i; fs.push(() => { k += 10; return k; }); }
+    for (j in 2) { fs.push(() => { j += 100; return j; }); }
+    return fs.map(f => { f(); return f(); });
+}
+console.log(loops());
+
+// La función va antes que la variable.
+function before() { var set = () => { late = "set"; }; var late = "old"; set(); return late; }
+console.log(before());
+
+// null, campos y elementos.
+function holds() {
+    var o = null, l = [];
+    var fill = () => { o = {a: 1}; l = [1, 2]; };
+    console.log(o);
+    fill();
+    o.a += 1;
+    l[0] = 9;
+    return [o.a, l, l.length];
+}
+console.log(holds());
+
+// Lo que no cambia nadie de dentro se copia, como siempre.
+function copies() { var v = 1; var get = () => v; v = 2; return get(); }
+console.log(copies());
+function shadow() { var v = 1; var f = () => { var v = 5; v += 1; return v; }; return [f(), v]; }
+console.log(shadow());
+function recursive() { var hits = 0; function walk(n) { hits += 1; if (n > 0) { walk(n - 1); } } walk(4); return hits; }
+console.log(recursive());
+function caught() { var last = ""; var run = () => { try { throw "e1"; } catch (e) { last = e.message; } }; run(); return last; }
+console.log(caught());

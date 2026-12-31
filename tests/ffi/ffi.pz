@@ -1,0 +1,27 @@
+// ffi: funciones de bibliotecas C sin escribir un plugin (plugin ffi).
+!# import "ffi"
+
+var libc = ffi.open("libc.so.6");
+var libm = ffi.open("libm.so.6");
+console.log("libc open:", libc != null, "libm open:", libm != null);
+
+var strlen = ffi.func(libc, "strlen", "size_t", ["string"]);
+var pow = ffi.func(libm, "pow", "double", ["double", "double"]);
+var abs = ffi.func(libc, "abs", "int", ["int"]);
+console.log("strlen:", strlen("hello"), strlen(""));
+console.log("pow:", pow(2, 10));
+console.log("abs:", abs(-7));
+console.log("call:", ffi.call(abs, -3));
+console.log("name:", strlen.name, "returns:", strlen.returns, "args:", strlen.args.join(","));
+
+// Un char* que devuelve C, leído con ffi.string.
+var strchr = ffi.func(libc, "strchr", "pointer", ["string", "int"]);
+var p = strchr("kintsugi", 116);   // 't'
+console.log("string:", ffi.string(p, 3));
+
+console.log("symbol:", ffi.symbol(libc, "strlen") != null);
+console.log("types:", ffi.types().includes("double"), ffi.types().includes("pointer"));
+
+ffi.close(libm);
+ffi.close(libc);
+console.log("closed");

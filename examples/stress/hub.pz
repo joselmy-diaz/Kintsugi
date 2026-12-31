@@ -1,0 +1,32 @@
+// Módulo central de la prueba de estrés: una sola ventana a la vez y la
+// memoria del demonio. Lo usa stress.pz.
+!# module
+!# export claim, beat, leave, memory
+!# import "vm"
+
+var STALE = 3;      // segundos sin latido: la ventana se da por cerrada
+var owner = null;   // {key, seen}; no se exporta: no se guarda en disco
+
+// Entra si no hay otra ventana viva. false si ya hay una.
+function claim(key) {
+    var t = now();
+    if (owner != null && owner.key != key && t - owner.seen < STALE) { return false; }
+    owner = {key: key, seen: t};
+    return true;
+}
+
+// Latido de la ventana que tiene el puesto (una vez por segundo).
+function beat(key) {
+    if (owner == null || owner.key != key) { return false; }
+    owner.seen = now();
+    return true;
+}
+
+function leave(key) {
+    if (owner == null || owner.key != key) { return false; }
+    owner = null;
+    return true;
+}
+
+// Memoria residente del demonio, en kB (este módulo corre dentro de él).
+function memory() { return vm.state().memory_kb; }

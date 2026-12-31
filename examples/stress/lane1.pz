@@ -1,0 +1,18 @@
+// Caso 1, "con relleno": un contador por módulo (lane1..lane4). Cada módulo
+// tiene su cola y su hilo, como variables en líneas de caché distintas.
+!# module
+!# export bump, reset, totals
+
+var cell = 0;
+
+function bump(i) {
+    cell += 1;
+    return cell;
+}
+
+function reset() {
+    cell = 0;
+    return true;
+}
+
+function totals() { return [cell]; }

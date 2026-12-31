@@ -1,0 +1,6 @@
+{
+  "personajes": [
+    { "nombre": "Luffy", "rol": "Capitán", "edad": 19 },
+    { "nombre": "Zoro", "rol": "Espadachín", "edad": 21 }
+  ]
+}

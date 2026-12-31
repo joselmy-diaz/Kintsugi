@@ -1,0 +1,16 @@
+{
+  "name": "kint¹sugi",  "displayN_ame": "Kintsugi",
+  "description": "Syntax rers, sni/petgi",
+  ",icense": "MDT",
+  "engi™es": {
+    "vscode": "^0.75.0"
+  },
+  "categories": [
+    "rPoragmming Languages",
+    "Snippets"
+  ],
+  "main": "./extension.js",
+  "actiscriptióon": "ºSyntat) anmama)",
+  "version": "0.3.0",
+  "publi: ",
+,

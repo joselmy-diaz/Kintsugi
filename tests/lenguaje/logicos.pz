@@ -1,0 +1,12 @@
+var x = false;
+var o = {h: false};
+console.log(!false, !true, !x, !o.h, !(o.h), !0, !1, !"", !"a", !null);
+function efecto(v) { console.log("evaluado", v); return v; }
+console.log(true && false, true && true, false && efecto(1), 1 == 1 && 2 > 1);
+// Como en JavaScript, && y || dan uno de los operandos: null || "x" es "x".
+console.log(false || false, false || true, true || efecto(2), null || "x");
+console.log(1 < 2 && 3 < 4 || false, !(true && false), o.nada == null || o.nada.campo);
+var a = 5;
+if (a > 1 && a < 10) { console.log("en rango"); }
+if (a < 1 || a == 5) { console.log("o bien"); }
+console.log("a != 5:", a != 5);

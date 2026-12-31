@@ -1,0 +1,49 @@
+// test — pruebas de un programa. Un archivo *_test.pz con:
+//
+//   !# import "test" in t
+//   t.test("adds", () => { t.equal(1 + 1, 2); });
+//
+// kintsugictl test los busca y ejecuta cada uno en su proceso. Ejecutado a
+// mano (kintsugictl x_test.pz) dice lo mismo, sin el resumen. Una prueba que
+// falla no para a las demás.
+!# export test, equal, not_equal, ok, near
+
+var problems = [];   // de la prueba que se está ejecutando
+
+// Como JSON: 2 y "2" son distintos, y los arreglos y objetos se comparan por dentro.
+function show(value) { return to_json(value); }
+
+function detail(message) { return message == null ? "" : message + ": "; }
+
+function test(name, body) {
+    problems = [];
+    body();
+    if (problems.length == 0) {
+        console.log("ok   " + name);
+    } else {
+        console.log("FAIL " + name);
+        for (p in problems) { console.log("     " + p); }
+    }
+}
+
+function equal(got, expected, message) {
+    if (show(got) != show(expected)) {
+        problems.push(detail(message) + "expected " + show(expected) + ", got " + show(got));
+    }
+}
+
+function not_equal(got, other, message) {
+    if (show(got) == show(other)) { problems.push(detail(message) + "expected another value than " + show(other)); }
+}
+
+function ok(value, message) {
+    if (!value) { problems.push(detail(message) + "expected a true value, got " + show(value)); }
+}
+
+// Números que casi son iguales (decimales): a menos de `margin` (0.000001).
+function near(got, expected, margin) {
+    var limit = margin == null ? 0.000001 : margin;
+    if (!(math.abs(got - expected) <= limit)) {
+        problems.push("expected about " + show(expected) + ", got " + show(got));
+    }
+}

@@ -1,0 +1,5 @@
+// Un script del demonio que no es un módulo: tiene variables y sigue en marcha.
+var count = 3;
+var label = "tick";
+console.log("ticker: started");
+while (true) { await wait(3600); }

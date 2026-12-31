@@ -1,0 +1,171 @@
+// Prueba de carga de CPU, escrita solo en Kintsugi (no necesita el demonio).
+//   kintsugictl examples/stress/cpu.pz          (10 s de carga sostenida)
+//   kintsugictl examples/stress/cpu.pz -- 60    (60 s)
+// Con el plugin parallel reparte trabajo del script entre todos los núcleos:
+//   1. Correcto: cuatro cargas (enteros, coma flotante, recursión y memoria)
+//      dan lo mismo en serie que en todos los núcleos.
+//   2. Escalado: el mismo trabajo por hilo con 1, 2, 4... núcleos; cuánto
+//      más hace y con qué eficiencia.
+//   3. Sostenido: todos los núcleos al 100 % durante N segundos; el ritmo de
+//      cada segundo, que no caiga y que no se pierda ningún resultado.
+// Mídelo con el build release (con ASan va varias veces más lento).
+!# import "parallel"
+
+var SECONDS = 10;
+var given = args();
+if (given.length > 0 && number(given[0]) > 0) { SECONDS = number(given[0]); }
+var CORES = parallel.cores();
+
+// --- Las cargas (cada una devuelve una suma de control) ---------------------
+
+// Enteros: un generador congruencial y restos.
+function integers(n) {
+    var x = 12345;
+    var sum = 0;
+    for (var i = 0; i < n; i += 1) {
+        x = (x * 1103515245 + 12345) % 2147483648;
+        sum = (sum + x % 1000) % 1000000007;
+    }
+    return sum;
+}
+
+// Coma flotante: raíces, senos y logaritmos.
+function floats(n) {
+    var acc = 0;
+    for (var i = 1; i <= n; i += 1) {
+        acc += math.sqrt(i) * math.sin(i) + math.log(i);
+    }
+    return math.round(acc);
+}
+
+// Recursión: muchas llamadas pequeñas.
+function fib(n) {
+    if (n < 2) { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+
+// Memoria: arreglos, objetos, orden y textos (cada hilo usa su heap).
+function memory(n) {
+    var items = [];
+    for (var i = 0; i < n; i += 1) {
+        items.push({id: i, key: (i * 7919) % n, name: "item" + i});
+    }
+    items.sort((a, b) => a.key - b.key);
+    var words = items.slice(0, 50).map((it) => it.name);
+    return items[0].key + items[n - 1].key + words.join(",").length;
+}
+
+// Un trabajo mezclado; `size` escala las cuatro cargas a la vez.
+function job(size) {
+    var a = integers(size * 400);
+    var b = floats(size * 100);
+    var c = fib(14 + math.min(6, math.floor(size / 40)));
+    var d = memory(size * 4);
+    return (a + b + c + d) % 1000000007;
+}
+
+function ms(seconds) { return math.round(seconds * 1000); }
+function pad(text, width) {
+    var s = "" + text;
+    while (s.length < width) { s = " " + s; }
+    return s;
+}
+
+var failures = 0;
+function check(ok, what) {
+    if (ok) { console.log("  ✅", what); } else { console.log("  ❌", what); failures += 1; }
+}
+
+console.log("CPU load test:", CORES, "cores,", SECONDS, "s sustained");
+
+// --- Calibrar: un trabajo de ~0,2 s en un núcleo ----------------------------
+var size = 10;
+var t = now();
+job(size);
+var once = now() - t;
+size = math.max(1, math.round(size * 0.2 / math.max(once, 0.001)));
+t = now();
+var reference = job(size);
+var single = now() - t;
+console.log("  one job (size " + size + "):", ms(single), "ms on one core");
+
+// --- 1. Correcto ------------------------------------------------------------
+console.log("");
+console.log("1. Same results on every core");
+var loads = [
+    {name: "integers", fn: integers, arg: size * 400},
+    {name: "floats", fn: floats, arg: size * 100},
+    {name: "recursion", fn: fib, arg: 20},
+    {name: "memory", fn: memory, arg: size * 4}
+];
+for (load in loads) {
+    var expected = load.fn(load.arg);
+    var inputs = [];
+    for (var i = 0; i < CORES; i += 1) { inputs.push(load.arg); }
+    t = now();
+    var got = await parallel.map(inputs, load.fn);
+    var took = now() - t;
+    check(got.every((v) => v == expected), load.name + " x" + CORES + " in " + ms(took) + " ms");
+}
+
+// --- 2. Escalado ------------------------------------------------------------
+console.log("");
+console.log("2. Scaling (the same job on each thread)");
+console.log("   threads    time   jobs/s   speedup  efficiency");
+var counts = [];
+for (var k = 1; k < CORES; k *= 2) { counts.push(k); }
+counts.push(CORES);
+var base = 0;
+var best = 0;
+for (k in counts) {
+    var batch = [];
+    for (var i = 0; i < k; i += 1) { batch.push(size); }
+    t = now();
+    var results = await parallel.map(batch, job);
+    var took = now() - t;
+    if (k == 1) { base = took; }
+    var speedup = k * base / took;
+    if (speedup > best) { best = speedup; }
+    check(results.every((v) => v == reference),
+          pad(k, 4) + "      " + pad(ms(took), 5) + " ms" + pad((k / took).toFixed(1), 8) +
+          pad(speedup.toFixed(2) + "x", 10) + pad(math.round(speedup / k * 100) + " %", 11));
+}
+
+// --- 3. Sostenido -----------------------------------------------------------
+console.log("");
+console.log("3. Sustained: every core busy for " + SECONDS + " s");
+var per_round = CORES * 2;
+var round_jobs = [];
+for (var i = 0; i < per_round; i += 1) { round_jobs.push(size); }
+var start = now();
+var second_start = start;
+var second_jobs = 0;
+var total = 0;
+var wrong = 0;
+var rates = [];
+while (now() - start < SECONDS) {
+    var results = await parallel.map(round_jobs, job);
+    for (r in results) { if (r != reference) { wrong += 1; } }
+    second_jobs += results.length;
+    total += results.length;
+    var elapsed = now() - second_start;
+    if (elapsed >= 1) {
+        var rate = second_jobs / elapsed;
+        rates.push(rate);
+        console.log("   " + pad(rates.length, 3) + " s  " + pad(rate.toFixed(1), 7) + " jobs/s");
+        second_start = now();
+        second_jobs = 0;
+    }
+}
+var wall = now() - start;
+var low = rates.reduce((a, b) => math.min(a, b), rates.length ? rates[0] : 0);
+var high = rates.reduce((a, b) => math.max(a, b), 0);
+var mean = total / wall;
+check(wrong == 0, total + " jobs, " + wrong + " wrong or lost");
+check(rates.length == 0 || low >= mean * 0.6,
+      "steady: " + low.toFixed(1) + " to " + high.toFixed(1) + " jobs/s (mean " + mean.toFixed(1) + ")");
+console.log("   one core does " + (1 / single).toFixed(1) + " jobs/s; all of them " + mean.toFixed(1) +
+            " (" + (mean * single).toFixed(1) + "x, best scaling " + best.toFixed(2) + "x)");
+
+console.log("");
+console.log(failures == 0 ? "✅ CPU load test passed" : "❌ " + failures + " checks failed");

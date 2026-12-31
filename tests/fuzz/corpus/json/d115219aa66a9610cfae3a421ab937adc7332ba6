@@ -1,0 +1,15 @@
+{
+    "tasks": [
+        {
+            "type": "c½\ra*eI‹½\r+cð0*e¼ta*eNt\r’a*e¼½\ra*eI‹chivo activo",
+                     "args": [
+                "-fdiagnostiComcs-color=always",
+               "${file}",
+   "-o",
+                "${fileDirname}/${fileBaension}"
+            ] ,
+              "detail": "Tarea ada por el depurador."
+        }
+    ],
+    "version": "7.0.0"
+}

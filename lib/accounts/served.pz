@@ -1,0 +1,21 @@
+// accounts en un módulo que atiende a un navegador: quién llama lo dice kintsugictl module, que
+// guarda las cuentas y las sesiones fuera de aquí. Se le pide por la salida, con una marca:
+//   MARCA?["login", ["ana", "..."]]  ->  {"value": true, "user": "ana"} o {"error": "..."}
+!# export create, login, logout, user, check, begin
+
+var mark = "", current = null;
+
+function begin(given_mark, name) { mark = given_mark; current = name; }
+function ask(order, given) {
+    console.log(mark + "?" + to_json([order, given]));
+    var answer = from_json(console.input() ?? "null");
+    if (answer == null || answer.error != null) { throw answer?.error ?? "the accounts do not answer"; }
+    current = answer.user;
+    return answer.value;
+}
+
+function create(name, password) { return ask("create", [name, password]); }
+function login(name, password) { return ask("login", [name, password]); }
+function logout() { return ask("logout", []); }
+function user() { return current; }
+function check() { if (current == null) { throw "Log in first"; } }

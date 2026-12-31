@@ -1,0 +1,34 @@
+// Esperas: await, check/result/cancel, open_file y el orden.
+var w = wait(0.05);
+console.log("pending:", check(w), result(w) == null);
+console.log("await:", await w, check(w), result(w));
+console.log("value:", await 42, await "text", await null == null);
+
+// No termina antes de tiempo: pasada una espera más corta, sigue pendiente.
+var later = wait(0.3);
+await wait(0.05);
+console.log("not early:", result(later) == null, check(later));
+
+// Cancelar: await de una cancelada da null.
+var c = wait(10);
+console.log("cancel:", cancel(c), cancel(c), check(c), await c == null);
+
+// Dentro de funciones y en expresiones.
+function double_after(x, s) { var got = await wait(s); return x * 2 + got; }
+console.log("function:", double_after(4, 0.01));
+console.log("expression:", await wait(0.02) + 1);
+var several = [wait(0.03), wait(0.01), wait(0.02)];
+console.log("several:", several.map(x => await x));
+
+// wait() sin segundos: 1 (con decimales y sin bajar de 0).
+console.log("default:", type(wait()), await wait(-1));
+
+// open_file: ruta relativa al script.
+console.log("file:", await open_file("waiters_data/note.txt"));
+
+// wait_for: bloquea esta VM hasta que termina (o vence el plazo: null).
+console.log("wait_for:", wait_for(wait(0.05)), wait_for(wait(5), 0.05) == null);
+
+// Una espera que nadie lee se cancela al terminar (no alarga el script).
+var unused = wait(30);
+console.log("end");

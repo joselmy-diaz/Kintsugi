@@ -1,0 +1,246 @@
+// Un bucle con más llamadas de las que cabían en la tabla de entradas del JIT (64):
+// al volver de cada una, el bucle sigue donde estaba.
+function one(x) { return x + 1; }
+var total = 0;
+for (var i = 0; i < 100; i++) {
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+    total = one(total);
+}
+console.log("150 calls:", total);
+
+// Dentro de una función, con argumentos y condiciones entre medias.
+function many(rounds) {
+    var sum = 0;
+    for (var i = 0; i < rounds; i++) {
+        if (i % 1 == 0) { sum += one(0); }
+        if (i % 2 == 0) { sum += one(1); }
+        if (i % 3 == 0) { sum += one(2); }
+        if (i % 4 == 0) { sum += one(3); }
+        if (i % 5 == 0) { sum += one(4); }
+        if (i % 6 == 0) { sum += one(5); }
+        if (i % 7 == 0) { sum += one(6); }
+        if (i % 1 == 0) { sum += one(7); }
+        if (i % 2 == 0) { sum += one(8); }
+        if (i % 3 == 0) { sum += one(9); }
+        if (i % 4 == 0) { sum += one(10); }
+        if (i % 5 == 0) { sum += one(11); }
+        if (i % 6 == 0) { sum += one(12); }
+        if (i % 7 == 0) { sum += one(13); }
+        if (i % 1 == 0) { sum += one(14); }
+        if (i % 2 == 0) { sum += one(15); }
+        if (i % 3 == 0) { sum += one(16); }
+        if (i % 4 == 0) { sum += one(17); }
+        if (i % 5 == 0) { sum += one(18); }
+        if (i % 6 == 0) { sum += one(19); }
+        if (i % 7 == 0) { sum += one(20); }
+        if (i % 1 == 0) { sum += one(21); }
+        if (i % 2 == 0) { sum += one(22); }
+        if (i % 3 == 0) { sum += one(23); }
+        if (i % 4 == 0) { sum += one(24); }
+        if (i % 5 == 0) { sum += one(25); }
+        if (i % 6 == 0) { sum += one(26); }
+        if (i % 7 == 0) { sum += one(27); }
+        if (i % 1 == 0) { sum += one(28); }
+        if (i % 2 == 0) { sum += one(29); }
+        if (i % 3 == 0) { sum += one(30); }
+        if (i % 4 == 0) { sum += one(31); }
+        if (i % 5 == 0) { sum += one(32); }
+        if (i % 6 == 0) { sum += one(33); }
+        if (i % 7 == 0) { sum += one(34); }
+        if (i % 1 == 0) { sum += one(35); }
+        if (i % 2 == 0) { sum += one(36); }
+        if (i % 3 == 0) { sum += one(37); }
+        if (i % 4 == 0) { sum += one(38); }
+        if (i % 5 == 0) { sum += one(39); }
+        if (i % 6 == 0) { sum += one(40); }
+        if (i % 7 == 0) { sum += one(41); }
+        if (i % 1 == 0) { sum += one(42); }
+        if (i % 2 == 0) { sum += one(43); }
+        if (i % 3 == 0) { sum += one(44); }
+        if (i % 4 == 0) { sum += one(45); }
+        if (i % 5 == 0) { sum += one(46); }
+        if (i % 6 == 0) { sum += one(47); }
+        if (i % 7 == 0) { sum += one(48); }
+        if (i % 1 == 0) { sum += one(49); }
+        if (i % 2 == 0) { sum += one(50); }
+        if (i % 3 == 0) { sum += one(51); }
+        if (i % 4 == 0) { sum += one(52); }
+        if (i % 5 == 0) { sum += one(53); }
+        if (i % 6 == 0) { sum += one(54); }
+        if (i % 7 == 0) { sum += one(55); }
+        if (i % 1 == 0) { sum += one(56); }
+        if (i % 2 == 0) { sum += one(57); }
+        if (i % 3 == 0) { sum += one(58); }
+        if (i % 4 == 0) { sum += one(59); }
+        if (i % 5 == 0) { sum += one(60); }
+        if (i % 6 == 0) { sum += one(61); }
+        if (i % 7 == 0) { sum += one(62); }
+        if (i % 1 == 0) { sum += one(63); }
+        if (i % 2 == 0) { sum += one(64); }
+        if (i % 3 == 0) { sum += one(65); }
+        if (i % 4 == 0) { sum += one(66); }
+        if (i % 5 == 0) { sum += one(67); }
+        if (i % 6 == 0) { sum += one(68); }
+        if (i % 7 == 0) { sum += one(69); }
+        if (i % 1 == 0) { sum += one(70); }
+        if (i % 2 == 0) { sum += one(71); }
+        if (i % 3 == 0) { sum += one(72); }
+        if (i % 4 == 0) { sum += one(73); }
+        if (i % 5 == 0) { sum += one(74); }
+        if (i % 6 == 0) { sum += one(75); }
+        if (i % 7 == 0) { sum += one(76); }
+        if (i % 1 == 0) { sum += one(77); }
+        if (i % 2 == 0) { sum += one(78); }
+        if (i % 3 == 0) { sum += one(79); }
+    }
+    return sum;
+}
+console.log("80 calls:", many(70));

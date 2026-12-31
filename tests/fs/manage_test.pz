@@ -1,0 +1,179 @@
+// Lo prepara run.sh: enlaces, tuberías, permisos y otro disco (FS_OTHER).
+!# import "fs"
+!# import "test" in t
+
+// Los null, de uno en uno: un arreglo literal no los guarda.
+//
+// Pide borrar la carpeta personal, para ver que se niega: solo con la de mentira.
+if (!env("FS_TEST_HOME") || env("FS_TEST_HOME") != env("HOME")) {
+    console.log("FAIL run it with tests/fs/run.sh");
+    exit(1);
+}
+
+t.test("info of a file", () => {
+    var i = fs.info("file.txt");
+    t.equal([i.size, i.dir, i.link, i.mode], [5, false, false, 416]);
+    t.equal(type(i.modified), "string");
+    var parts = i.modified.split(".");
+    t.equal([parts.length, parts[1].length], [2, 9]);
+    t.equal(i.keys().length, 5);
+    t.equal(fs.info("año nuevo.txt").size, 1);
+    t.equal(fs.info(fs.dir() + "/file.txt").modified, i.modified);
+});
+t.test("info of a folder", () => {
+    var i = fs.info("outside");
+    t.equal([i.size, i.dir, i.link], [0, true, false]);
+    t.equal(fs.info("/").dir, true);
+    t.equal(fs.info("~").dir, true);
+});
+t.test("info of links", () => {
+    var i = fs.info("link");
+    t.equal([i.size, i.dir, i.link, i.mode], [5, false, true, 416]);
+    t.equal([fs.info("dirlink").dir, fs.info("dirlink").link], [true, true]);
+    var b = fs.info("broken");
+    t.equal([b.size, b.dir, b.link], [0, false, true]);
+    t.equal(fs.info("loop").link, true);
+});
+t.test("info of what is not there", () => {
+    t.equal(fs.info("nothing"), null);
+    t.equal(fs.info("file.txt/x"), null);
+    t.equal(fs.info(""), null);
+    t.equal(fs.info(), null);
+    t.equal(fs.info(7), null);
+    t.equal(fs.info(from_json("\"file.txt\\u0000x\"")), null);
+});
+t.test("modified changes when it is written again", () => {
+    fs.write("again.txt", "1");
+    var before = fs.info("again.txt").modified;
+    var tries = 0;
+    // El reloj del sistema de archivos va a saltos de unos milisegundos: se
+    // reescribe con el mismo tamaño hasta que cambie.
+    while (tries < 200000 && fs.info("again.txt").modified == before) {
+        fs.write("again.txt", "2");
+        tries += 1;
+    }
+    t.ok(fs.info("again.txt").modified != before);
+    t.equal(fs.info("again.txt").size, 1);
+});
+
+t.test("real", () => {
+    var here = fs.real(".");
+    t.equal(fs.real("link"), here + "/file.txt");
+    t.equal(fs.real("dirlink/a/../a/self/1"), here + "/tree/a/1");
+    t.equal(fs.real("año nuevo.txt"), here + "/año nuevo.txt");
+    t.equal(fs.real("/"), "/");
+    t.equal(fs.real("broken"), null);
+    t.equal(fs.real("loop"), null);
+    t.equal(fs.real("nothing"), null);
+    t.equal(fs.real(""), null);
+    t.equal(fs.real(null), null);
+});
+
+t.test("rename", () => {
+    fs.write("from ñ.txt", "moved");
+    fs.write("to.txt", "old");
+    t.equal(fs.rename("from ñ.txt", "to.txt"), true);
+    t.equal([fs.read("to.txt"), fs.exists("from ñ.txt")], ["moved", false]);
+    fs.mkdir("one/in");
+    t.equal([fs.rename("one", "two"), fs.is_dir("two/in")], [true, true]);
+    t.equal(fs.rename("nothing", "x"), false);
+    t.equal(fs.rename("to.txt", "no/such/folder"), false);
+    t.equal(fs.rename("to.txt", "two"), false);
+    t.equal(fs.rename("two", "two/in/x"), false);
+    t.equal(fs.rename("locked/in", "x"), false);
+    t.equal(fs.rename("to.txt", ""), null);
+    t.equal(fs.rename(null, "x"), null);
+    t.equal(fs.rename("to.txt"), null);
+    t.equal(fs.read("to.txt"), "moved");
+});
+t.test("rename a link moves the link", () => {
+    fs.rename("link", "link2");
+    t.equal(fs.info("link2").link, true);
+    t.equal(fs.info("link"), null);
+    t.equal(fs.info("file.txt").size, 5);
+    fs.rename("link2", "link");
+});
+t.test("rename to another disk does not copy", () => {
+    var other = env("FS_OTHER");
+    if (other) {
+        t.equal(fs.rename("to.txt", other + "/to.txt"), false);
+        t.equal([fs.read("to.txt"), fs.exists(other + "/to.txt")], ["moved", false]);
+    }
+});
+
+t.test("temp_dir", () => {
+    var a = fs.temp_dir("año x-");
+    var b = fs.temp_dir("año x-");
+    t.ok(a != b && fs.is_dir(a) && fs.is_dir(b));
+    t.ok(a.startsWith(env("TMPDIR") + "/año x-"));
+    t.equal([fs.info(a).mode, fs.list(a, {hidden: true}).length], [448, 0]);
+    t.ok(fs.temp_dir().includes("/kintsugi-"));
+    t.equal(fs.temp_dir("../x"), null);
+    t.equal(fs.temp_dir("a/b"), null);
+    t.equal(fs.temp_dir(3), null);
+});
+
+t.test("write with permissions", () => {
+    // run.sh pone umask 000 y mira los permisos por fuera.
+    t.equal(fs.write("secret.txt", "s", {mode: 384}), true);
+    t.equal(fs.info("secret.txt").mode, 384);
+    t.equal(fs.write("shared.txt", "s", {}), true);
+    t.equal(fs.info("shared.txt").mode, 438);
+    t.equal(fs.write("open.txt", "new", {mode: 384}), true);
+    t.equal(fs.write("tolink", {a: 1}, {mode: 384}), true);
+    t.equal(fs.read("theirs.txt"), "{\"a\":1}");
+    t.equal(fs.write("readonly.txt", "r", {mode: 256}), true);
+    t.equal(fs.read("readonly.txt"), "r");
+});
+t.test("write keeps the permissions without mode", () => {
+    t.equal(fs.write("secret.txt", "again"), true);
+    t.equal(fs.info("secret.txt").mode, 384);
+});
+t.test("write with wrong permissions writes nothing", () => {
+    fs.write("same.txt", "same");
+    for (mode in [-1, 512, 4096, 1.5, "600", true]) { t.equal(fs.write("same.txt", "x", {mode: mode}), false); }
+    t.equal(fs.write("same.txt", "x", 384), false);
+    t.equal(fs.read("same.txt"), "same");
+    t.equal(fs.write("never.txt", "x", {mode: "600"}), false);
+    t.equal(fs.exists("never.txt"), false);
+    t.equal(fs.write("pipe", "x", {mode: 384}), false);
+    t.equal(fs.write("outside", "x", {mode: 384}), false);
+    t.equal(fs.write("locked/x", "x", {mode: 384}), false);
+});
+
+t.test("remove_all refuses", () => {
+    // Todas son de la carpeta temporal de run.sh; ".." es la que tiene la personal.
+    for (path in ["", "tree/.", "tree/./", "tree/a/..", "tree/a/../", "~", "~/", "~//", "~/.", "~/keep/..", env("HOME"), "../home", fs.real("..")]) {
+        t.equal(fs.remove_all(path), null, "\"" + path + "\"");
+    }
+    t.equal(fs.remove_all(), null);
+    t.equal(fs.remove_all(3), null);
+    t.equal(fs.remove_all(["tree"]), null);
+    t.equal(fs.remove_all(from_json("\"tree\\u0000x\"")), null);
+    t.ok(fs.exists("tree/a/1") && fs.is_dir("~/keep"));
+});
+t.test("remove_all of a link deletes the link", () => {
+    t.equal(fs.remove_all("dirlink/"), true);
+    t.equal(fs.info("dirlink"), null);
+    t.equal(fs.exists("tree/a/1"), true);
+    t.equal(fs.remove_all("broken"), true);
+    t.equal(fs.info("broken"), null);
+});
+t.test("remove_all of a folder", () => {
+    t.equal(fs.remove_all("tree"), true);
+    t.equal(fs.info("tree"), null);
+    t.equal(fs.read("outside/keep.txt"), "keep");
+    t.equal(fs.remove_all("many/"), true);
+    t.equal(fs.info("many"), null);
+    t.equal(fs.remove_all("tree"), true);
+    t.equal(fs.remove_all("again.txt"), true);
+    t.equal(fs.info("again.txt"), null);
+    t.equal([fs.remove_all("~/keep/none"), fs.is_dir("~/keep")], [true, true]);
+});
+t.test("remove_all of a very deep folder", () => {
+    t.equal(fs.remove_all("deep"), true);
+    t.equal(fs.info("deep"), null);
+});
+t.test("remove_all without permission", () => {
+    t.equal([fs.remove_all("locked"), fs.is_dir("locked/in")], [false, true]);
+});

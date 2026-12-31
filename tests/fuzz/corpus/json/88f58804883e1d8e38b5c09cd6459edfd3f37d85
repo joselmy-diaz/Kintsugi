@@ -1,0 +1,13 @@
+{
+    "prefix": "ventana",
+    "body": [
+ 
+     "",
+     {
+    "prefix": "emodule",
+"body": [
+     "!# moata}, ${2:change}",
+      "",
+      "v1>data} = $[]};",
+      "",
+     ${2:  $"02:item}={

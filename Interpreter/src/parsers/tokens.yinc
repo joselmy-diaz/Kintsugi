@@ -1,0 +1,52 @@
+%token_prefix    TOKEN_
+
+%include {
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include "DataCore.h"
+    #include "TokenClassifier.h"
+}
+
+%token FALSE TRUE NUMBER FLOAT STRING.
+%token ASSIGN PLUS MINUS STAR SLASH IDENTIFIER PERCENT CARET EQUAL EQUAL_EQUAL BANG BANG_EQUAL GREATER GREATER_EQUAL LESS LESS_EQUAL AND OR.
+%token LEFT_PAREN RIGHT_PAREN LEFT_BRACKET RIGHT_BRACKET LEFT_BRACE RIGHT_BRACE.
+%token COMMA DOT SEMICOLON COLON ERROR.
+%token IF ELSE WHILE FOR RETURN BREAK CONTINUE.
+%token SWITCH CASE DEFAULT VAR LET CONST FUNCTION CLASS.
+%token NEW THIS TRY CATCH THROW.
+%token NULL IN UNDEFINED.
+%token COMPILER_DIRECTIVE.
+/* Marcado (MarkupScanner.c) */
+%token TAG_OPEN TAG_END TAG_SELF_CLOSE TAG_CLOSE ATTR_NAME MARKUP_TEXT EXPR_OPEN EXPR_CLOSE.
+// <>...</> y la variable de bind={form.name} (su ruta, como texto).
+%token FRAGMENT_OPEN BIND_PATH.
+/* Asignación compuesta: x += v, x -= v, x *= v, x /= v, x %= v */
+%token PLUS_ASSIGN MINUS_ASSIGN STAR_ASSIGN SLASH_ASSIGN PERCENT_ASSIGN.
+/* c ? a : b y funciones flecha. ARROW_OPEN, ARROW_PARAM y ARROW_BODY no los
+   produce el escáner: piece_mark_arrows marca así el "(", el parámetro solo y
+   el "{" de una flecha:  (a, b) => {...}   x => x + 1 */
+%token QUESTION ARROW ARROW_OPEN ARROW_PARAM ARROW_BODY.
+/* await x: espera a que termine un waiter (OP_AWAIT) */
+%token AWAIT.
+/* ...x, a ?? b y a?.b. OPTIONAL_DOT llega a la gramática solo delante de un
+   ( o un [ (Sugar.c) */
+%token ELLIPSIS COALESCE OPTIONAL_DOT PLUS_PLUS MINUS_MINUS.
+/* El [ de {[clave]: v}, que marca Sugar.c */
+%token KEY_OPEN.
+
+/* Prioridades/Asociatividad (de menor a mayor) */
+%right ARROW.     // x => a + b: el cuerpo llega tan lejos como pueda
+%right QUESTION.  // c ? a : b ? x : y
+%left OR COALESCE.
+%left AND.
+%left EQUAL_EQUAL BANG_EQUAL.
+%left LESS GREATER LESS_EQUAL GREATER_EQUAL IN.
+%left PLUS MINUS.
+%left STAR SLASH PERCENT.
+%right BANG AWAIT.  // Operadores unarios NOT y await (await f() + 1 = (await f()) + 1)
+%nonassoc UNARY_MINUS.  // Operador unario menos (precedencia alta)
+%right LEFT_BRACKET.  // Acceso a índice tiene alta precedencia
+%right CARET.
+
+%token_type {KValue}   /* un TYPE_TOKEN prestado del array de tokens */
+

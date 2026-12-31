@@ -1,0 +1,6 @@
+// Un módulo del demonio que conecta reader.pz.
+!# module
+!# export add, count
+var items = [];
+function add(text) { items.push(text); return items.length; }
+function count() { return items.length; }

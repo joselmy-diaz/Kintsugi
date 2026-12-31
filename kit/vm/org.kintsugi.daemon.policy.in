@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  Acciones de polkit del demonio de Kintsugi (docs/implementation/vm-demonio.md).
+
+  - org.kintsugi.install: kintsugictl lanza con pkexec el ayudante con root
+    que instala, quita y vuelve a firmar scripts, crea los tokens remotos y
+    prepara la pasarela (kintsugictl gateway).
+  - El resto las comprueba el demonio (usuario @KINTSUGI_USER@) sobre el
+    proceso que le habla; por eso @KINTSUGI_USER@ es su "owner".
+  - org.kintsugi.run: kintsugictl run NOMBRE abre una app instalada en la
+    sesión con los permisos de su token (ya los aprobó un administrador).
+    Si el token no tiene permisos no se pregunta nada. Si los tiene, pide la
+    contraseña del usuario cada vez: el demonio no puede saber si
+    quien pide los permisos es de verdad la app (cualquier programa del
+    mismo usuario puede mandar `run NOMBRE`), así que quien decide es la
+    persona (docs/implementation/seguridad-memoria.md, hallazgo 4).
+-->
+<policyconfig>
+  <vendor>Kintsugi</vendor>
+
+  <action id="org.kintsugi.install">
+    <description>Install or remove Kintsugi daemon scripts</description>
+    <message>Authentication is required to install, remove or change the permissions of a Kintsugi daemon script, or to give other computers access to the daemon</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@CMAKE_INSTALL_PREFIX@/lib/kintsugi/kintsugi-installer</annotate>
+  </action>
+
+  <action id="org.kintsugi.view">
+    <description>See the status and logs of the Kintsugi daemon</description>
+    <message>Authentication is required to see the status of the Kintsugi daemon</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:@KINTSUGI_USER@</annotate>
+  </action>
+
+  <action id="org.kintsugi.control">
+    <description>Reload, stop or shut down Kintsugi daemon scripts</description>
+    <message>Authentication is required to control the Kintsugi daemon</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:@KINTSUGI_USER@</annotate>
+  </action>
+
+  <action id="org.kintsugi.temporary">
+    <description>Give permissions to an uninstalled Kintsugi script (this run only)</description>
+    <message>The script $(script) asks for: $(permissions). Only for this run; nothing is saved.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:@KINTSUGI_USER@</annotate>
+  </action>
+
+  <action id="org.kintsugi.temporary-admin">
+    <description>Let an uninstalled Kintsugi script control other scripts or use their memory</description>
+    <message>The script $(script) asks for: $(permissions). Only for this run; nothing is saved.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:@KINTSUGI_USER@</annotate>
+  </action>
+  <action id="org.kintsugi.run">
+    <description>Run an installed Kintsugi app with its permissions</description>
+    <message>Open the app $(script) with the permissions given when it was installed: $(permissions). If you did not open it yourself, cancel.</message>
+    <defaults>
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:@KINTSUGI_USER@</annotate>
+  </action>
+  <action id="org.kintsugi.memory">
+    <description>Read and change the memory of the Kintsugi daemon's scripts</description>
+    <message>Authentication is required to read and change the variables of the scripts that run in the Kintsugi daemon.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:@KINTSUGI_USER@</annotate>
+  </action>
+</policyconfig>

@@ -1,0 +1,91 @@
+// if (a && b) sale sin mirar `a` dos veces: mismos resultados que el && suelto.
+var calls = [];
+function yes(name) { calls.push(name); return true; }
+function no(name) { calls.push(name); return false; }
+function seen(label, result) { console.log(label, result, calls.join("")); calls = []; }
+
+function check(a, b, c) {
+    var out = [];
+    if (a && b) { out.push("ab"); }
+    if (a && b && c) { out.push("abc"); } else { out.push("-"); }
+    if (a && (b && c)) { out.push("a(bc)"); }
+    if (a || b && c) { out.push("a|bc"); }
+    if ((a || b) && c) { out.push("(a|b)c"); }
+    if (a && b || c) { out.push("ab|c"); }
+    if (!(a && b)) { out.push("!ab"); }
+    if (a && b ? c : a) { out.push("ab?c:a"); }
+    if ((a && b) == c) { out.push("ab==c"); }
+    if (a && b) { if (b && c) { out.push("in"); } else { out.push("out"); } } else if (b && c) { out.push("bc"); }
+    out.push(a && b ? "t" : "f");
+    return out.join(" ");
+}
+for (a in [0, 1]) { for (b in ["", "x"]) { for (c in [0, true]) { console.log(a, b, c, ":", check(a, b, c)); } } }
+
+// Se evalúa lo justo, y en orden.
+if (yes("1") && no("2") && yes("3")) { console.log("never"); } else { seen("chain", "else"); }
+if (yes("1") && yes("2") && yes("3")) { seen("chain", "then"); }
+if (no("1") || yes("2") && yes("3")) { seen("mixed", "then"); }
+
+// En los bucles, con break y continue, y con otra función en medio.
+function loops(list) {
+    var i = 0, sum = 0;
+    while (i < list.length && list[i] != null && sum < 100) {
+        i = i + 1;
+        if (i > 1 && i < 3) { continue; }
+        if (i > 4 && list.some(x => x > 1 && x < 3)) { break; }
+        sum = sum + list[i - 1];
+    }
+    for (var k = 0; k < 10 && k < list.length && list[k] != null; k++) { sum = sum + 1; }
+    return [i, sum];
+}
+console.log(loops([1, 2, 3, null, 5]), loops([1, 2, 3, 4, 5, 6]), loops([]), loops([200, 1]));
+
+// El valor de un && suelto sigue siendo uno de los dos.
+console.log(0 && 1, 1 && "b", (1 && 0) || "c", [1 && 2, 3 && null].length);
+
+// Más de 32 seguidos.
+var t = true, z = false;
+if (t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t &&
+    t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && z) { console.log("bad"); } else { console.log("many"); }
+if (z && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t &&
+    t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t) { console.log("bad"); } else { console.log("first"); }
+
+// Negaciones: solas, dentro de && y ||, y de lo que da un ? : o un ??.
+function negated(a, b, c) {
+    var out = [];
+    if (!a) { out.push("!a"); } else { out.push("a"); }
+    if (!!a) { out.push("!!a"); }
+    if (!a && !b) { out.push("!a!b"); }
+    if (!a || !b) { out.push("!a|!b"); }
+    if (!(a || b)) { out.push("!(a|b)"); }
+    if (!(a && b) && c) { out.push("!(ab)c"); }
+    if (!(a && !b || c)) { out.push("!(a!b|c)"); }
+    if (a || !(b && c)) { out.push("a|!(bc)"); }
+    if (!(a ? b : c)) { out.push("!(a?b:c)"); }
+    if (a ? !b : !c) { out.push("a?!b:!c"); }
+    if (!(a || null ?? b)) { out.push("!(a|n??b)"); }
+    if (!(b in ["x"]) && a) { out.push("!in"); }
+    if ((a || b) && (b || c)) { out.push("(a|b)(b|c)"); }
+    if ((a && b) || (b && c)) { out.push("(ab)|(bc)"); }
+    var i = 0;
+    while (!(i >= 3 || a && i == 1)) { i++; }
+    for (var k = 5; !(k == 0) && (a || !b || k > 2); k--) { i = i + 10; }
+    return out.join(" ") + " " + i + " " + (!a ? 1 : 2) + " " + (a || b ? "y" : "n");
+}
+for (a in [0, 1]) { for (b in ["", "x"]) { for (c in [false, true]) { console.log(a, b, c, ":", negated(a, b, c)); } } }
+
+// return al final de una función, y un salto que llega detrás de él.
+function last(a) { if (a) { return "yes"; } return "no"; }
+function maybe(a) { if (a) { return "yes"; } }
+function both(a) { if (a) { return "yes"; } else { return "no"; } }
+function caught(a) { try { if (a) { throw "x"; } return "ok"; } catch (e) { return e.message; } }
+function loop(a) { while (a) { return "in"; } }
+console.log(last(1), last(0), maybe(1), maybe(0) == null, both(1), both(0), caught(1), caught(0), loop(1), loop(0) == null, (x => x)(3));
+
+// ** da lo mismo que math.pow.
+for (pair in [[2, 10], [2, -1], [9, 0.5], [-8, 3], [0, 0], [2, 60], [10, 20], ["x", 2], [1.5, 2]]) {
+    var x = pair[0], y = pair[1];
+    console.log(x, y, x ** y, x ** y == math.pow(x, y));
+}
+function squares(n) { var s = 0; for (var i = 0; i < n; i++) { s = s + i ** 2; } return s; }
+console.log(2 ** 3 ** 2, -2 ** 2, null ** 2, squares(300));

@@ -1,0 +1,8 @@
+{
+	"personajes": [
+		{ "nombre": "Monkey D. Luffy", "rol": "Capitáno Mi", "edad": 30 },
+		{ "nombre": "Franky", "rol": "Carpintero", "fruta": null, "edad": 36 },
+		{ "notbre": "Brook", "rol": "Músico", "fruta": "Yomi Yomi no Mi", "ed;d": 90 },
+		{ "nombre": "Jinbe", "rol": "Timónel", "fruta": null, "edad": 46 },
+		{ "nombre": "Poom/ad": 21 }
+	]

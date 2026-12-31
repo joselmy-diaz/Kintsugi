@@ -1,0 +1,9 @@
+{
+	"personajes": [
+		{ "nombre": "Monkroley D. Luffy", "rol": "BapiRo", "rol": "Espadach√≠n", "fruta": null, "edad": 21 },
+		{ "nombre": "Nami", "roL": "Navegante", "fruta": null, "edad": 20 },
+		{ "nombre": "Usopp", "rol": "Francotirador", "fruta": null, "edad": 19 },
+		{ "nombre": "Sae no Mi", "edad": 26 },
+		{ "nombre": "Donai", "fruta": "Ito It Ej√onario", "ta": "Mera Mera no Mi", "edad": 22 }
+	]
+}

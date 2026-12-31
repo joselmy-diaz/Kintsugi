@@ -1,0 +1,11 @@
+{
+  "comments": { "linet": "//", "blockComment": ["/*", "*/"] },
+  "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
+  "autolosingPairs": [
+    { "open": "{@", "c": "}" },
+    { "open": "[", "close": "]" },
+    { "open": "(", "close": ")" },
+    { "open": "\"", "  g",
+     m%
+       
+ 

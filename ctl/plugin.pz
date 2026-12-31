@@ -1,0 +1,147 @@
+// kintsugictl plugin: qué biblioteca da cada módulo. Un programa aparte, que
+// solo se carga al pedir la orden (ctl.plugin). Dos plugins pueden dar el mismo
+// módulo (otra versión, o una compilación más pequeña): se usa lib<módulo>.so o
+// la que se elija aquí, que queda en ~/.config/kintsugi/plugins.conf, una línea
+// MÓDULO=NOMBRE|RUTA por módulo. La leen todos los kintsugictl
+// (ctl/src/plugin_choice.c); --use y KINTSUGI_USE le ganan.
+!# import "fs"
+!# import "admin"
+!# import "./messages.pz" in msg
+
+function usage() {
+    console.log("Usage: kintsugictl plugin [ORDER]\n" +
+        "  (nothing)              The plugins there are and the ones in use (*)\n" +
+        "  MODULE                 The library that gives a module, and the others\n" +
+        "  use MODULE NAME|PATH   Use another library (NAME is libNAME.so in a folder of plugins)\n" +
+        "  reset MODULE           Go back to the usual one, lib<MODULE>.so\n" +
+        "  path MODULE            The file in use\n" +
+        "  remove NAME [--yes]    Delete an installed plugin and its files, for everyone on this computer.\n" +
+        "                         The ones of Kintsugi (fs, daemon...) cannot be removed\n" +
+        "For one run: --use MODULE=NAME|PATH or KINTSUGI_USE=MODULE=NAME|PATH.");
+}
+
+function pad(text, width) {
+    while (text.length < width) { text += " "; }
+    return text;
+}
+function widest(texts) {
+    var width = 0;
+    for (t in texts) { width = math.max(width, t.length); }
+    return width;
+}
+function show(plugins, column) {
+    var width = widest(plugins.map(p => column(p)));
+    for (p in plugins) { console.log("  " + (p.used ? "*" : " ") + " " + pad(column(p), width) + "  " + p.file); }
+}
+
+// Las líneas de plugins.conf sin la del módulo, y con la nueva si la hay.
+function save(config, module, value) {
+    if (config == "") {
+        msg.error("No HOME or XDG_CONFIG_HOME: nowhere to save the choice");
+        return 1;
+    }
+    var lines = fs.exists(config) ? fs.lines(config).filter(l => l.trim() != "" && !l.startsWith(module + "=")) : [];
+    if (value != null) { lines.push(module + "=" + value); }
+    fs.mkdir(config.slice(0, config.length - "/plugins.conf".length));
+    if (!fs.write(config, lines.length > 0 ? lines.join("\n") + "\n" : "")) {
+        msg.error("Could not write " + config);
+        return 1;
+    }
+    return 0;
+}
+
+// Lo quita kintsugi-installer, con root: su biblioteca, su descriptor y su carpeta. Se dice lo que se pierde.
+function remove(name, yes, there) {
+    var folder = admin.paths().plugins;
+    if (!admin.valid_name(name)) { msg.error("\"" + name + "\" is not the name of a plugin"); return 1; }
+    if (!fs.exists(folder + "/" + name + ".plugin")) {
+        msg.error(fs.exists(folder + "/lib" + name + ".so") ? "\"" + name + "\" is part of Kintsugi: it cannot be removed"
+            : "there is no plugin called \"" + name + "\" in " + folder);
+        return 1;
+    }
+    if (!yes) {
+        if (!console.tty("stdin")) { msg.error("No terminal to confirm: use --yes"); return 1; }
+        console.log("   The programs that use " + name + " will stop working until you install it again.");
+        console.write("   Remove it from " + folder + "? [y/N] ");
+        if (!(console.input() ?? "").trim().toLowerCase().startsWith("y")) { return 1; }
+    }
+    admin.agent(true);
+    var r = admin.installer(["plugin-remove", name], {output: true});
+    admin.agent(false);
+    if (r == null || r.code != 0) {
+        msg.error(r != null && !r.test && (r.code == 126 || r.code == 127) ? "Authorization was not granted: nothing was removed" : name + " was not removed");
+        return 1;
+    }
+    // Lo elegido con `use` que ya no está: se vuelve al de siempre.
+    var lines = there.config != "" && fs.exists(there.config) ? fs.lines(there.config) : [];
+    for (l in lines) {
+        var at = l.indexOf("=");
+        if (at > 0 && [name, folder + "/lib" + name + ".so"].includes(l.slice(at + 1).trim())) { save(there.config, l.slice(0, at), null); }
+    }
+    msg.ok(name + " removed");
+    return 0;
+}
+
+function main() {
+    var order = args()[0] ?? null;
+    var module = args()[1] ?? null;
+    var there = ctl.plugins();
+    if (order == null) {
+        if (there.plugins.length == 0) { console.log("No plugins with a .plugin file"); }
+        show(there.plugins, p => p.name == p.module || p.name == p.file ? p.module : p.module + " (" + p.name + ")");
+        return 0;
+    }
+    if (order == "help" || order == "-h" || order == "--help") {
+        usage();
+        return 0;
+    }
+    if (order == "remove") {
+        var words = args().slice(1).filter(w => w != "--yes" && w != "-y");
+        if (words.length != 1) { usage(); return 1; }
+        return remove(words[0], words.length != args().length - 1, there);
+    }
+    if (["use", "reset", "path"].includes(order)) {
+        if (module == null || (order == "use" && args().length < 3)) {
+            usage();
+            return 1;
+        }
+        if (order == "use") {
+            // Se prueba antes de guardarla: una elección rota no se guarda.
+            var value = args()[2];
+            var found = ctl.plugin_inspect(module, value);
+            if (found.error) {
+                msg.error(found.error);
+                return 1;
+            }
+            // Una ruta se guarda absoluta: vale desde cualquier carpeta.
+            if (save(there.config, module, value.includes("/") ? found.file : value) != 0) { return 1; }
+            msg.ok(module + " comes from " + found.file + (found.version ? " (" + found.version + ")" : ""));
+            return 0;
+        }
+        if (order == "reset") {
+            if (save(there.config, module, null) != 0) { return 1; }
+            msg.ok(module + " comes from the usual plugin");
+            return 0;
+        }
+    } else {
+        module = order;
+    }
+    var all = there.plugins.filter(p => p.module == module);
+    var used = all.find(p => p.used);
+    if (order == "path" && used) {
+        console.log(used.file);
+        return 0;
+    }
+    if (all.length == 0 || !used) {
+        msg.error("no plugin installed gives the module \"" + module + "\"");
+        return 1;
+    }
+    var now = ctl.plugin_inspect(module, used.file);
+    console.log(module + " " + (now.error ? "❌ " + now.error : now.version + "  " + now.description));
+    console.log("  file: " + used.file + "\n  chosen by: " + used.by + "\n\nInstalled:");
+    show(all, p => p.name);
+    return now.error ? 1 : 0;
+}
+
+var code = main();
+if (code != 0) { exit(code); }

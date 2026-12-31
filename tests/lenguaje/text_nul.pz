@@ -1,0 +1,9 @@
+// Un texto con un byte 0 dentro se usa y se guarda entero.
+!# import "fs"
+var s = from_json("\"ab\\u0000cd\"");
+console.log("length:", s.length, (s + "!").length, ("<" + s).length, `${s}${s}`.length, [s, s].join(s).length);
+console.log("find:", s.indexOf("c"), s.includes("d"), s.endsWith("cd"), s.startsWith("ab"), s.startsWith(s + "x"));
+console.log("replace:", s.replace("cd", "xyz").length, s.replaceAll("c", s).length, s.split("c").map(p => p.length));
+console.log("write:", fs.write("nul.bin", s), fs.read("nul.bin") == s, fs.append("nul.bin", s), fs.read("nul.bin").length);
+console.log("json:", from_json(to_json(s)) == s);
+fs.remove("nul.bin");

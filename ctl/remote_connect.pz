@@ -1,0 +1,6 @@
+// kintsugictl remote connect HOST: el programa que carga ctl.connect cuando se
+// pide. Lo que hace está en connect.pz, que también se puede importar.
+!# import "./connect.pz" in remote
+
+var code = remote.connect(args());
+if (code != 0) { exit(code); }

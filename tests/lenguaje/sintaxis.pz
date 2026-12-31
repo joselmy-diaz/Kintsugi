@@ -1,0 +1,51 @@
+// Azúcar sintáctico (Interpreter/src/Sugar.c, Scanner.c y piece.y).
+var name = "Ana", n = 3;
+
+// Plantillas
+console.log(`hello ${name}, ${n + 1} ${`in ${"side"}`}!`);
+console.log(`two
+lines and null: ${null}`);
+console.log(``.length, `a`);
+
+// ?? y ?.
+var user = {name: "Bob", tags: ["x"], hi: (w) => "hi " + w};
+var nobody = null;
+console.log(nobody ?? "none", 0 ?? 1, false ?? 1, nobody?.name ?? "no name");
+console.log(user?.name, user?.tags?.[0], user.missing?.[0], user.missing?.(1), user?.hi?.("you"));
+console.log(nobody?.a.b.c, nobody?.f(1).g);
+
+// Abreviado, ... y comas finales
+var o = {name, n,};
+var more = {...o, n: 9, ...{z: 1}};
+console.log(o, more, {...null});
+console.log([0, ...[1, 2], ..."ab", 3,], [...[]]);
+
+// Desestructurar
+var {name: who, tags, age = 40} = user;
+var [first, , third = "c", ...rest] = [1, 2, 3, 4, 5];
+let [p, q = 2] = [1];
+console.log(who, tags, age, first, third, rest, p, q);
+
+// Parámetros por defecto
+function add(a, b = 2, list = []) { list.push(a + b); return list; }
+console.log(add(1), add(1, 1), add(5, null), add(1));
+var twice = (x = 4) => x * 2;
+console.log(twice(), twice(5));
+
+// Sin llaves
+if (n > 2) console.log("big"); else console.log("small");
+for (var i = 0; i < 3; i++) if (i % 2 == 0) console.log("even", i); else continue;
+while (n > 0) n--;
+console.log(n);
+
+// ++, --, **, ===
+var counter = {n: 1, list: [5]};
+counter.n++; counter.list[0]--; counter.n++;
+console.log(counter, 2 ** 3 ** 2, 1 === 1, 1 !== 1);
+let later;
+later = 7;
+console.log(later);
+
+// Métodos
+console.log([1, [2, [3]]].flat(), "7".padStart(3, "0"), "ab".padEnd(4, "."), "abc".padStart(2, "x"));
+console.log({b: 1, a: 2}.keys().length, {a: 2}.values(), {keys: 5}.keys);

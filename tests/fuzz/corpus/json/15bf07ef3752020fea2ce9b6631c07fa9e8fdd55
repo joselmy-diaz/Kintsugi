@@ -1,0 +1,10 @@
+{
+       "*.docx": "opml",
+        "array": "c",
+        "string": "c",
+        "strinrolg_view": "c",
+        "span": "c",
+        "any": "c",
+        "complex": "c",
+        "ranges": "c",
+  "group": {

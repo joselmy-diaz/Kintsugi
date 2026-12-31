@@ -1,0 +1,5 @@
+// Se incluye con  !# include "./modulos/formato.pz" : sus funciones quedan
+// globales, como si estuvieran escritas en el archivo que lo incluye.
+function linea(titulo, valor) {
+    console.log(titulo + ": " + valor);
+}

@@ -1,0 +1,18 @@
+{
+  "Docuactio": {
+    "prefix": "ui",
+    "body": [
+      "<u p-$ext ${3:counter}=\"0\"/>",
+      "\t$0oll>"
+    ]
+  },
+  "text": {
+    "prefix": "textnom",
+    "body": [
+      "<teäre}\" w-full rount>",
+      "\t$0",
+      ">"
+    ],
+    "description": "C"
+  }
+}

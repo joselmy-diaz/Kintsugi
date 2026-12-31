@@ -1,0 +1,48 @@
+// Caso 2b: toma FIRST, se suspende con él tomado (await) y luego pide
+// SECOND; el otro trabajador lo hace al revés (espera circular AB/BA).
+// MODE "detect": espera a SECOND hasta que locks.pz avisa de deadlock; el
+// que cierra el círculo suelta FIRST y reintenta tras una espera al azar.
+// MODE "polite": si SECOND está tomado, suelta FIRST enseguida y reintenta
+// tras una espera fija: los dos pueden cederse el paso para siempre
+// (livelock). Cabecera: ME, FIRST, SECOND, ROUNDS, HOLD, MODE, RATE, START, DEADLINE.
+var done = 0;
+var retries = 0;
+var detected = 0;
+var errors = 0;
+
+function take(name) {
+    while (now() < DEADLINE) {
+        pace();
+        var r = locks.acquire(name, ME, 2);
+        if (r == null) { errors += 1; } else if (r.ok) { return r.token; }
+        await wait(0.01);
+    }
+    return null;
+}
+
+start_together();
+while (done < ROUNDS && now() < DEADLINE) {
+    var first = take(FIRST);
+    if (first == null) { break; }
+    await wait(HOLD);
+    var second = null;
+    while (second == null && now() < DEADLINE) {
+        pace();
+        var r = locks.acquire(SECOND, ME, 2);
+        if (r == null) { errors += 1; } else if (r.ok) { second = r.token; break; }
+        if (r != null && MODE == "detect" && r.deadlock) { detected += 1; break; }
+        if (MODE == "polite") { break; }
+        await wait(0.01);
+    }
+    if (second != null) {
+        await wait(HOLD / 2);
+        locks.release(SECOND, second);
+        locks.release(FIRST, first);
+        done += 1;
+    } else {
+        locks.release(FIRST, first);
+        retries += 1;
+        await wait(MODE == "polite" ? HOLD : 0.05 + math.random() * 0.2);
+    }
+}
+report({done: done, retries: retries, detected: detected, errors: errors});

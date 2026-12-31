@@ -1,0 +1,10 @@
+// Un script instalado que espera una clave: que cambie, que no, y que se borre.
+!# import "daemon"
+!# permission state.read "home.*"
+console.log("waiter: ready");
+console.log("arrived:", to_json(daemon.wait("home.s", 200)));
+console.log("nothing:", to_json(daemon.wait("home.s", 1)));
+console.log("instant:", to_json(daemon.wait("home.s", 0)));
+console.log("denied:", to_json(daemon.wait("other.s", 200)));
+console.log("deleted:", to_json(daemon.wait("home.s", 200)));
+console.log("last:", to_json(daemon.wait("home.s", 200)));

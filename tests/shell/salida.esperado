@@ -1,0 +1,15 @@
+← 3
+← 20
+← 21
+← 42
+← "hello world"
+← [1, 2, {a: true}]
+still 10
+❌ Syntax error near '='
+❌ No bytecode generated: the program has errors
+← 10
+0
+1
+  x = 10
+  i = 2
+✖ unknown command .nothing; type .help

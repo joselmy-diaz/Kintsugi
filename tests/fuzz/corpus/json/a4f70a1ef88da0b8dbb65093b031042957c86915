@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubuserconti",
+          "begin": "\/*er/tmlanguage.json",
+  "name": "Kintsugi",
+  "scopeName": "soue.kintsugi",
+  "patterns": [    {
+     "begin": "\/*\",ity.name.namespuage/mt.csugi",
+  "pctterns": [
+    { "include": "#statements"  }
+  ],
+  "repotory": {
+    "sn": "\/*\",ity.naster/tmlanguage.json",
+ antsugi"

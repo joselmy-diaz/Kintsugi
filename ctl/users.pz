@@ -1,0 +1,124 @@
+// kintsugictl users: las cuentas de Linux de este equipo. Un programa aparte, que solo se carga al pedir la
+// orden (ctl.users).
+//
+// Las cambia kintsugi-installer con root (access-user-*), con las herramientas del sistema. La contraseña va por
+// la entrada: los argumentos los ve cualquiera de este equipo.
+!# import "admin"
+!# import "./messages.pz" in msg
+
+function usage() {
+    console.log("Usage: kintsugictl users ORDER: the people who have a user on this computer\n\n" +
+        "  list [--json]\n" +
+        "  add NAME [--full-name \"FULL NAME\"] [--admin]   create one, with its folder. It asks for its password\n" +
+        "  password NAME                                 give it another password\n" +
+        "  lock NAME | unlock NAME                       it cannot log in, or it can again. What is open stays open\n" +
+        "  admin NAME on | off                           whether it can do everything here (wheel or sudo)\n" +
+        "  remove NAME                                   its folder stays in /home, closed\n" +
+        "  remote on | remote off                        let who has the permission admin add computers and users from\n" +
+        "                                                another computer (needs kintsugictl access admin on)\n\n" +
+        "Passwords have from 8 to 200 characters; without a terminal, the first line of the input. Add --yes not\n" +
+        "to be asked. What each paired computer can do: kintsugictl access");
+}
+
+function confirm(question, yes) {
+    if (yes) { return true; }
+    if (!console.tty("stdin")) { msg.error("No terminal to confirm: use --yes"); return false; }
+    console.write("   " + question + " [y/N] ");
+    return (console.input() ?? "").trim().toLowerCase().startsWith("y");
+}
+// La contraseña: dos veces en un terminal, sin verse; si no, una línea de la entrada. null: ya se dijo por qué.
+function new_password() {
+    var first = null;
+    if (!console.tty("stdin")) { first = console.input() ?? ""; }
+    else {
+        first = console.input("   Password: ", {hidden: true}) ?? "";
+        if ((console.input("   Again: ", {hidden: true}) ?? "") != first) { msg.error("the two passwords are not the same"); return null; }
+    }
+    if (first.length < 8) { msg.error("the password must have at least 8 characters"); return null; }
+    return first;
+}
+function change(order, what, password = null) {
+    admin.agent(true);
+    var r = admin.installer(order, password == null ? {output: true} : {output: true, input: password + "\n"});
+    admin.agent(false);
+    if (r != null && r.code == 0) { msg.ok(what); return 0; }
+    msg.error(r != null && !r.test && (r.code == 126 || r.code == 127) ? "Authorization was not granted: nothing was changed" : "Nothing was changed");
+    return 1;
+}
+
+function list(json) {
+    var users = admin.users();
+    if (users == null) { return 1; }
+    if (json) { console.log(to_json(users)); return 0; }
+    for (u in users) {
+        console.log(msg.paint(u.name, "1") + (u.full_name != "" ? "  " + u.full_name : "") + (u.admin ? "  " + msg.paint("admin", "33") : "") + (u.locked ? "  " + msg.paint("locked", "31") : ""));
+    }
+    return 0;
+}
+
+function remote(words, yes, access) {
+    if (words.length != 1 || !["on", "off"].includes(words[0])) { msg.error("usage: kintsugictl users remote on | off"); return 1; }
+    var on = words[0] == "on";
+    if (on && !access.remote_admin) { msg.error("changes from other computers are off: turn them on first (kintsugictl access admin on)"); return 1; }
+    if (on) {
+        console.log("   A computer with the permission admin will be able, from there and without your password, to let other");
+        console.log("   computers in and to create, lock and remove users here. Not the ones that are administrators. Now they are: " +
+            (admin.remote_tokens().filter(t => t.permissions.some(p => p.permission == "admin")).map(t => t.name).join(", ") || "none") + ".");
+    }
+    if (!confirm(on ? "Allow it?" : "Stop adding users from other computers?", yes)) { return 1; }
+    return change(["access-users", "" + access.serial, words[0]], on ? "Allowed" : "Adding users from other computers is off");
+}
+
+function main(argv) {
+    var order = argv[0] ?? null;
+    if (order == null || order == "-h" || order == "--help") { usage(); return order == null ? 1 : 0; }
+    var words = argv.slice(1);
+    if (order == "list") {
+        if (words.length > 1 || (words.length == 1 && words[0] != "--json")) { msg.error("usage: kintsugictl users list [--json]"); return 1; }
+        return list(words.length == 1);
+    }
+    if (!["add", "password", "lock", "unlock", "admin", "remove", "remote"].includes(order)) { msg.error("users: unknown order \"" + order + "\""); usage(); return 1; }
+    var yes = words.some(w => w == "--yes" || w == "-y");
+    words = words.filter(w => w != "--yes" && w != "-y");
+    var access = admin.access(), users = admin.users();
+    if (access == null || users == null) { return 1; }
+    if (order == "remote") { return remote(words, yes, access); }
+    var name = words[0] ?? "", serial = "" + access.serial, user = users.find(u => u.name == name);
+    words = words.slice(1);
+    if (name == "" || name.startsWith("-")) { msg.error("usage: kintsugictl users " + order + " NAME (kintsugictl users --help)"); return 1; }
+    if (order != "add" && user == null) { msg.error("there is no user called \"" + name + "\" (kintsugictl users list)"); return 1; }
+    if (order == "add") {
+        var full = "", boss = false;
+        for (var i = 0; i < words.length; i += 1) {
+            if (words[i] == "--full-name" && i + 1 < words.length) { i += 1; full = words[i]; }
+            else if (words[i] == "--admin") { boss = true; }
+            else { msg.error("users add: unknown option " + words[i]); return 1; }
+        }
+        if (user != null) { msg.error("there is already a user called \"" + name + "\""); return 1; }
+        if (!confirm("Create the user \"" + name + "\"" + (boss ? ", who can do everything here" : "") + "?", yes)) { return 1; }
+        var first = new_password();
+        if (first == null) { return 1; }
+        var code = change(["access-user-add", serial, name, full], "Created the user \"" + name + "\"", first);
+        return code != 0 || !boss ? code : change(["access-user-admin", "" + (access.serial + 1), name, "on"], "\"" + name + "\" is an administrator");
+    }
+    if (order == "admin") {
+        if (words.length != 1 || !["on", "off"].includes(words[0])) { msg.error("usage: kintsugictl users admin NAME on | off"); return 1; }
+        var on = words[0] == "on";
+        if (!confirm(on ? "Let \"" + name + "\" do everything on this computer?" : "Make \"" + name + "\" an ordinary user?", yes)) { return 1; }
+        return change(["access-user-admin", serial, name, words[0]], "\"" + name + "\" is " + (on ? "an administrator" : "an ordinary user") + ", from the next time it logs in");
+    }
+    if (words.length > 0) { msg.error("users " + order + ": unknown option " + words[0]); return 1; }
+    if (order == "password") {
+        var other = new_password();
+        return other == null ? 1 : change(["access-user-password", serial, name], "\"" + name + "\" has another password", other);
+    }
+    if (order == "remove") {
+        if (!confirm("Remove the user \"" + name + "\"? Its folder stays, and only root can open it.", yes)) { return 1; }
+        return change(["access-user-remove", serial, name], "Removed the user \"" + name + "\". Its folder is still /home/" + name);
+    }
+    if (!confirm(order == "lock" ? "Lock \"" + name + "\"? It will not be able to log in." : "Unlock \"" + name + "\"?", yes)) { return 1; }
+    return change(["access-user-" + order, serial, name], "\"" + name + "\" is " + (order == "lock" ? "locked" : "unlocked"));
+}
+
+var result = main(args());
+if (result != 0) { exit(result); }

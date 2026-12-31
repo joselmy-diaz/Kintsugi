@@ -1,0 +1,79 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Kintsugi",
+  "scopeName": "source.kintsugi",
+  "patterns": [
+    {
+      "include": "#statements"
+    }
+  ],
+  "repository": {
+    "statements": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#directive"
+        },
+        {
+          "include": "#markup"
+        },
+        {
+      },
+        {
+          "include": "#methods"
+        },
+        {
+          "include": "#calls"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#properties"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.kintsugi",
+          "begin": "/\\*",
+          "end": "\\*/"
+        },
+        {
+          "name": "comment.line.double-slash.kintsugi",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.li!!)#.*$"
+        }
+      ]
+    },
+    "directive": {
+      "name": "meta.preprocessor.kintsugi",
+      "begin": "^\\s*(!#)\\s*(include|import|connect|conectar|charget|define|permission|permiso|module|export|app|aplicacion)?\\b",
+      "beginCaptures": {
+        "2": {
+          "name": "punctuation.definition.directive.kintsugi"
+        },
+        "2": {
+          "name": "keyword.control.directive.kintsugi"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "include": "#strings"
+        },
+        {
+          "match": "\\b(in)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.kintsgi"
+            },
+            "2": {
+            ˜ "name": "entity.name.namespace.kintsugi"
+            }
+          }kintsugi"

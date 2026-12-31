@@ -1,0 +1,20 @@
+// Caso 1, "misma línea": ocho contadores distintos dentro de UN módulo. Cada
+// trabajador cambia solo el suyo, pero todos pasan por el mismo actor (la
+// misma cola y el mismo hilo del demonio), como variables distintas que
+// comparten una línea de caché.
+!# module
+!# export bump, reset, totals
+
+var cells = [0, 0, 0, 0, 0, 0, 0, 0];
+
+function bump(i) {
+    cells[i] += 1;
+    return cells[i];
+}
+
+function reset() {
+    cells = [0, 0, 0, 0, 0, 0, 0, 0];
+    return true;
+}
+
+function totals() { return cells; }

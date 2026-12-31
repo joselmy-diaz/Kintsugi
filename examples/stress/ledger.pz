@@ -1,0 +1,87 @@
+// Caso 3: transacciones con plazo. Cada una mueve cantidades de "a" a "b"
+// en varios pasos (begin, put, put..., commit) y solo se aplica entera al
+// hacer commit. Si el proceso muere a mitad, su transacción caduca y se
+// descarta: a + b siempre es TOTAL y no queda nada pendiente.
+!# module
+!# export begin, put, commit, sweep, reset, info
+
+var TOTAL = 1000000;
+var a = TOTAL;
+var b = 0;
+var pending = {};   // id → {until, moves} o null
+var serial = 0;
+var committed = 0;
+var aborted = 0;
+var rejected = 0;
+
+// Descarta las transacciones caducadas (y rehace el objeto para que no
+// crezca con las claves viejas).
+function sweep() {
+    var t = now();
+    var fresh = {};
+    for (id in pending) {
+        var p = pending[id];
+        if (p != null) {
+            if (p.until < t) { aborted += 1; } else { fresh[id] = p; }
+        }
+    }
+    pending = fresh;
+    return true;
+}
+
+function begin(owner, ttl) {
+    serial += 1;
+    var id = owner + "#" + serial;
+    pending[id] = {until: now() + ttl, moves: []};
+    if (serial % 64 == 0) { sweep(); }
+    return id;
+}
+
+function open(id) {
+    var p = pending[id];
+    if (p == null || p.until < now()) { return null; }
+    return p;
+}
+
+function put(id, amount) {
+    var p = open(id);
+    if (p == null) {
+        rejected += 1;
+        return false;
+    }
+    p.moves.push(amount);
+    return true;
+}
+
+function commit(id) {
+    var p = open(id);
+    if (p == null) {
+        rejected += 1;
+        return false;
+    }
+    for (m in p.moves) {
+        a -= m;
+        b += m;
+    }
+    pending[id] = null;
+    committed += 1;
+    return true;
+}
+
+function reset() {
+    a = TOTAL;
+    b = 0;
+    pending = {};
+    committed = 0;
+    aborted = 0;
+    rejected = 0;
+    return true;
+}
+
+function info() {
+    sweep();
+    var open_count = 0;
+    for (id in pending) { open_count += 1; }
+    return {a: a, b: b, ok: a + b == TOTAL, pending: open_count, committed: committed,
+            aborted: aborted, rejected: rejected};
+}

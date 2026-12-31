@@ -1,0 +1,11 @@
+# Descriptor de prueba: para compilar programas con !# import "trama" (los
+# ejemplos y la plantilla de init) sin tener Trama instalada. El de verdad lo
+# instala el proyecto Trama.
+module trama
+window yes
+markup yes
+opens .trama
+by_name load
+by_name components
+by_name window text
+by_name screen text

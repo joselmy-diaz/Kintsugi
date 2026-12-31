@@ -1,0 +1,8 @@
+// Leer y cambiar campos de un objeto que ya existe (o.k y o.k = v).
+var p = {x: 1, y: 2, total: 0};
+var i = 0;
+while (i < 1000000) {
+    p.total = p.total + p.x + p.y;
+    i = i + 1;
+}
+console.log(p.total);

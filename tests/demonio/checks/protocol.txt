@@ -1,0 +1,892 @@
+# Las órdenes del demonio con sus respuestas exactas. El formato y cómo se
+# regenera están en protocol.py.
+
+== yes: the public orders
+a> hello
+a< {"version":1,"ok":true,"daemon":"kintsugi","pid":N}
+a> hello extra words
+a< {"version":1,"ok":true,"daemon":"kintsugi","pid":N}
+a> HELLO
+a< {"version":1,"ok":false,"code":"command","error":"unknown command: HELLO"}
+a> bogus
+a< {"version":1,"ok":false,"code":"command","error":"unknown command: bogus"}
+a> bogus with arguments
+a< {"version":1,"ok":false,"code":"command","error":"unknown command: bogus"}
+a> modules
+a< {"version":1,"ok":true,"modules":[{"name":"store","state":"serving","exports":["value","list","set","sum","nothing","broken","spin"],"calls":0,"sha256":"HEX64"}]}
+a> modules extra
+a< {"version":1,"ok":true,"modules":[{"name":"store","state":"serving","exports":["value","list","set","sum","nothing","broken","spin"],"calls":0,"sha256":"HEX64"}]}
+# Con --gateway-user sin poner no hay conexiones remotas.
+a> remote
+a< {"version":1,"ok":false,"code":"remote","error":"remote connections are not enabled: set up a gateway first"}
+a> remote $TOKEN(phone)
+a< {"version":1,"ok":false,"code":"remote","error":"remote connections are not enabled: set up a gateway first"}
+a> pair
+a< {"version":1,"ok":false,"code":"remote","error":"remote connections are not enabled: set up a gateway first"}
+a> pair-open
+a< {"version":1,"ok":false,"code":"remote","error":"remote connections are not enabled: set up a gateway first"}
+a> pair-open 2345-6789-ABCD-EFGH 600 $TOKEN(phone)
+a< {"version":1,"ok":false,"code":"remote","error":"remote connections are not enabled: set up a gateway first"}
+
+== yes: status, logs and permissions
+a~ status => "name":"ticker","state":"waiting"
+a> status
+a< {"version":1,"ok":true,"pid":N,"uptime_s":N,"keys":0,"scripts":[{"name":"broken_app","state":"invalid_token","restarts":0,"reason":"the .pz does not match the token (changed by hand?)"},{"name":"plain_app","state":"app","restarts":0,"app":true},{"name":"reader_app","state":"app","restarts":0,"app":true},{"name":"store","state":"serving","restarts":0,"uptime_s":N,"module":true,"exports":["value","list","set","sum","nothing","broken","spin"],"calls":0},{"name":"ticker","state":"waiting","restarts":0,"uptime_s":N,"instructions":N,"cpu_ms":N,"last_line":"ticker: started"}],"connections":[]}
+a> status extra
+a< {"version":1,"ok":true,"pid":N,"uptime_s":N,"keys":0,"scripts":[{"name":"broken_app","state":"invalid_token","restarts":0,"reason":"the .pz does not match the token (changed by hand?)"},{"name":"plain_app","state":"app","restarts":0,"app":true},{"name":"reader_app","state":"app","restarts":0,"app":true},{"name":"store","state":"serving","restarts":0,"uptime_s":N,"module":true,"exports":["value","list","set","sum","nothing","broken","spin"],"calls":0},{"name":"ticker","state":"waiting","restarts":0,"uptime_s":N,"instructions":N,"cpu_ms":N,"last_line":"ticker: started"}],"connections":[]}
+a> logs
+a< {"version":1,"ok":true,"name":"daemon","lines":[...]}
+a> logs daemon 5
+a< {"version":1,"ok":true,"name":"daemon","lines":[...]}
+a> logs ticker
+a< {"version":1,"ok":true,"name":"ticker","lines":["ticker: started"]}
+a> logs ticker 1
+a< {"version":1,"ok":true,"name":"ticker","lines":["ticker: started"]}
+a> logs ticker 0
+a< {"version":1,"ok":true,"name":"ticker","lines":["ticker: started"]}
+a> logs ticker -1
+a< {"version":1,"ok":true,"name":"ticker","lines":["ticker: started"]}
+a> logs ticker many
+a< {"version":1,"ok":true,"name":"ticker","lines":["ticker: started"]}
+a> logs ticker 1 extra
+a< {"version":1,"ok":true,"name":"ticker","lines":["ticker: started"]}
+a> logs nope
+a< {"version":1,"ok":false,"code":"not_found","error":"there is no installed script called \"nope\""}
+a> logs plain_app
+a< {"version":1,"ok":true,"name":"plain_app","lines":[]}
+a> permissions
+a< {"version":1,"ok":true,"installed":[{"name":"broken_app","token":"invalid","reason":"the .pz does not match the token (changed by hand?)"},{"name":"plain_app","token":"valid","by":"...","installed":"...","serial":3,"permissions":[]},{"name":"reader_app","token":"valid","by":"...","installed":"...","serial":4,"permissions":[{"permission":"state.read","scope":"home.*"}]},{"name":"store","token":"valid","by":"...","installed":"...","serial":1,"permissions":[]},{"name":"ticker","token":"valid","by":"...","installed":"...","serial":2,"permissions":[]}],"temporary":[]}
+a> permissions extra
+a< {"version":1,"ok":true,"installed":[{"name":"broken_app","token":"invalid","reason":"the .pz does not match the token (changed by hand?)"},{"name":"plain_app","token":"valid","by":"...","installed":"...","serial":3,"permissions":[]},{"name":"reader_app","token":"valid","by":"...","installed":"...","serial":4,"permissions":[{"permission":"state.read","scope":"home.*"}]},{"name":"store","token":"valid","by":"...","installed":"...","serial":1,"permissions":[]},{"name":"ticker","token":"valid","by":"...","installed":"...","serial":2,"permissions":[]}],"temporary":[]}
+f> follow ticker
+f< {"version":1,"ok":true,"name":"ticker","lines":["ticker: started"]}
+g> follow
+g< {"version":1,"ok":true,"name":"daemon","lines":[...]}
+h> follow nope
+h< {"version":1,"ok":false,"code":"not_found","error":"there is no installed script called \"nope\""}
+
+== yes: who is connected and what was done
+
+a> people
+a< {"version":1,"ok":true,"people":[]}
+a> people extra
+a< {"version":1,"ok":true,"people":[]}
+a> audit
+a< {"version":1,"ok":true,"entries":[{"time":"...","who":"user.ME","through":"","action":"access.add","target":"phone","done":true,"why":""},{"time":"...","who":"user.ME","through":"","action":"access.add","target":"poor","done":true,"why":""},{"time":"...","who":"user.ME","through":"","action":"access.add","target":"gone","done":true,"why":""}]}
+a> stop nope
+a< {"version":1,"ok":false,"code":"not_found","error":"no script named \"nope\" is installed"}
+a> audit 5
+a< {"version":1,"ok":true,"entries":[{"time":"...","who":"user.ME","through":"","action":"access.add","target":"phone","done":true,"why":""},{"time":"...","who":"user.ME","through":"","action":"access.add","target":"poor","done":true,"why":""},{"time":"...","who":"user.ME","through":"","action":"access.add","target":"gone","done":true,"why":""},{"time":"...","who":"user.ME","through":"","action":"stop","target":"nope","done":false,"why":"no script named \"nope\" is installed"}]}
+a> audit nothing extra
+a< {"version":1,"ok":true,"entries":[{"time":"...","who":"user.ME","through":"","action":"access.add","target":"phone","done":true,"why":""},{"time":"...","who":"user.ME","through":"","action":"access.add","target":"poor","done":true,"why":""},{"time":"...","who":"user.ME","through":"","action":"access.add","target":"gone","done":true,"why":""},{"time":"...","who":"user.ME","through":"","action":"stop","target":"nope","done":false,"why":"no script named \"nope\" is installed"}]}
+a> system nothing
+a< {"version":1,"ok":false,"code":"usage","error":"usage: system summary|processes|services"}
+
+== yes: control
+a> stop
+a< {"version":1,"ok":false,"code":"usage","error":"usage: stop NAME"}
+a> start
+a< {"version":1,"ok":false,"code":"usage","error":"usage: start NAME"}
+a> reload
+a< {"version":1,"ok":false,"code":"usage","error":"usage: reload NAME"}
+a> stop nope
+a< {"version":1,"ok":false,"code":"not_found","error":"no script named \"nope\" is installed"}
+a> start nope
+a< {"version":1,"ok":false,"code":"not_found","error":"no script named \"nope\" is installed"}
+a> reload nope
+a< {"version":1,"ok":false,"code":"not_found","error":"no script named \"nope\" is installed"}
+a> stop ticker
+a< {"version":1,"ok":true}
+a~ status => "name":"ticker","state":"stopped"
+a> stop ticker extra
+a< {"version":1,"ok":true}
+a> memory_get ticker count
+a< {"version":1,"ok":false,"code":"not_running","error":"the script is not running"}
+a> start ticker extra
+a< {"version":1,"ok":true}
+a~ status => "name":"ticker","state":"waiting"
+a> reload ticker
+a< {"version":1,"ok":true}
+a> stop store
+a< {"version":1,"ok":true}
+a> module_get store value
+a< {"version":1,"ok":false,"code":"not_running","error":"the module \"store\" is not serving (state: stopped)"}
+a> module_call store set [1]
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to use the module \"store\". Declare  !# permission modules.use \"store\"  in the script."}
+a> modules
+a< {"version":1,"ok":true,"modules":[{"name":"store","state":"stopped","exports":["value","list","set","sum","nothing","broken","spin"],"calls":0,"sha256":"HEX64"}]}
+a> start store
+a< {"version":1,"ok":true}
+a~ modules => "name":"store","state":"serving"
+a> module_get store value
+a< {"version":1,"ok":true,"value":"new"}
+a> reload plain_app
+a< {"version":1,"ok":false,"code":"not_startable","error":"\"plain_app\" is an app, it does not run in the daemon: open it with  kintsugictl run plain_app"}
+a> stop plain_app
+a< {"version":1,"ok":true}
+a> start broken_app
+a< {"version":1,"ok":false,"code":"invalid_token","error":"the token of \"broken_app\" is not valid: the .pz does not match the token (changed by hand?)"}
+
+== yes: the global state
+# Sin permiso; con él, todo; y lo que está mal escrito.
+a> read home.a
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"home.a\". Declare  !# permission state.read \"home.a\"  in the script."}
+a> write home.a 1
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to write \"home.a\". Declare  !# permission state.write \"home.a\"  in the script."}
+a> delete home.a
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to delete \"home.a\". Declare  !# permission state.delete \"home.a\"  in the script."}
+a> wait home.a 0 0
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"home.a\". Declare  !# permission state.read \"home.a\"  in the script."}
+a> request state.read home.* state.write home.* state.delete home.*
+a< {"version":1,"ok":true,"granted":[{"permission":"state.read","scope":"home.*"},{"permission":"state.write","scope":"home.*"},{"permission":"state.delete","scope":"home.*"}]}
+a> read home.a
+a< {"version":1,"ok":true,"exists":false,"value":null,"key_version":0}
+a> write home.a 1
+a< {"version":1,"ok":true,"key_version":1}
+a> read home.a
+a< {"version":1,"ok":true,"exists":true,"value":1,"key_version":1}
+a> write home.a   {"b" : [ 1, 2.50, null, true ], "a":"x y  z"}  
+a< {"version":1,"ok":true,"key_version":2}
+a> read home.a
+a< {"version":1,"ok":true,"exists":true,"value":{"a":"x y  z","b":[1,2.5,null,true]},"key_version":2}
+a> read home.a extra
+a< {"version":1,"ok":true,"exists":true,"value":{"a":"x y  z","b":[1,2.5,null,true]},"key_version":2}
+a> wait home.a 0 0
+a< {"version":1,"ok":true,"exists":true,"value":{"a":"x y  z","b":[1,2.5,null,true]},"key_version":2,"changed":true}
+a> wait home.a 2 0
+a< {"version":1,"ok":true,"exists":true,"value":{"a":"x y  z","b":[1,2.5,null,true]},"key_version":2,"changed":false}
+a> wait home.a 1 30
+a< {"version":1,"ok":true,"exists":true,"value":{"a":"x y  z","b":[1,2.5,null,true]},"key_version":2,"changed":true}
+a> wait home.a
+a< {"version":1,"ok":true,"exists":true,"value":{"a":"x y  z","b":[1,2.5,null,true]},"key_version":2,"changed":true}
+a> delete home.a
+a< {"version":1,"ok":true}
+a> delete home.a
+a< {"version":1,"ok":true}
+a> read home.a
+a< {"version":1,"ok":true,"exists":false,"value":null,"key_version":0}
+a> delete home.a extra
+a< {"version":1,"ok":true}
+a> read
+a< {"version":1,"ok":false,"code":"key","error":"invalid key: use letters, digits, '.', '_' and '-' (at most 128)"}
+a> write
+a< {"version":1,"ok":false,"code":"key","error":"invalid key: use letters, digits, '.', '_' and '-' (at most 128)"}
+a> delete
+a< {"version":1,"ok":false,"code":"key","error":"invalid key: use letters, digits, '.', '_' and '-' (at most 128)"}
+a> wait
+a< {"version":1,"ok":false,"code":"key","error":"invalid key: use letters, digits, '.', '_' and '-' (at most 128)"}
+a> write home.a
+a< {"version":1,"ok":false,"code":"value","error":"missing value (JSON)"}
+a> write home.a 
+a< {"version":1,"ok":false,"code":"value","error":"missing value (JSON)"}
+a> write home.a {
+a< {"version":1,"ok":false,"code":"value","error":"the value is not valid JSON: expected a key"}
+a> write home.a 1 2
+a< {"version":1,"ok":false,"code":"value","error":"the value is not valid JSON: extra text after the value"}
+a> write home.a nope
+a< {"version":1,"ok":false,"code":"value","error":"the value is not valid JSON: invalid value"}
+a> read home/a
+a< {"version":1,"ok":false,"code":"key","error":"invalid key: use letters, digits, '.', '_' and '-' (at most 128)"}
+a> write home/a 1
+a< {"version":1,"ok":false,"code":"key","error":"invalid key: use letters, digits, '.', '_' and '-' (at most 128)"}
+a> delete home/a
+a< {"version":1,"ok":false,"code":"key","error":"invalid key: use letters, digits, '.', '_' and '-' (at most 128)"}
+a> wait home/a
+a< {"version":1,"ok":false,"code":"key","error":"invalid key: use letters, digits, '.', '_' and '-' (at most 128)"}
+a> read other.a
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"other.a\". Declare  !# permission state.read \"other.a\"  in the script."}
+a> read $X(128)
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"$X(128)\". Declare  !# permission state.read \"$X(128)\"  in the script."}
+a> read $X(129)
+a< {"version":1,"ok":false,"code":"key","error":"invalid key: use letters, digits, '.', '_' and '-' (at most 128)"}
+a> read home.*
+a< {"version":1,"ok":false,"code":"key","error":"invalid key: use letters, digits, '.', '_' and '-' (at most 128)"}
+a> write home.deep $NEST(62)
+a< {"version":1,"ok":true,"key_version":4}
+a> write home.deep $NEST(63)
+a< {"version":1,"ok":false,"code":"limit","error":"the value is nested too deeply (at most 62 levels)"}
+a> write home.big "$X(70000)"
+a< {"version":1,"ok":false,"code":"limit","error":"the value takes 70002 bytes (at most 65536)"}
+# Un número que no lo es: vale 0; menos de 0 segundos, también 0.
+a> wait home.none x -5
+a< {"version":1,"ok":true,"exists":false,"value":null,"key_version":0,"changed":false}
+a> wait home.none 0 x
+a< {"version":1,"ok":true,"exists":false,"value":null,"key_version":0,"changed":false}
+a> wait home.none 7 0 extra
+a< {"version":1,"ok":true,"exists":false,"value":null,"key_version":0,"changed":true}
+
+== yes: waiting for a key
+a> request state.read home.* state.write home.* state.delete home.*
+a< {"version":1,"ok":true,"granted":[{"permission":"state.read","scope":"home.*"},{"permission":"state.write","scope":"home.*"},{"permission":"state.delete","scope":"home.*"}]}
+w> request state.read home.*
+w< {"version":1,"ok":true,"granted":[{"permission":"state.read","scope":"home.*"}]}
+a> write home.k 1
+a< {"version":1,"ok":true,"key_version":1}
+w> wait home.k 1 60
+w> read home.k
+a> write home.other 1
+a< {"version":1,"ok":true,"key_version":2}
+a> write home.k 2
+a< {"version":1,"ok":true,"key_version":3}
+w< {"version":1,"ok":true,"exists":true,"value":2,"key_version":3,"changed":true}
+w< {"version":1,"ok":true,"exists":true,"value":2,"key_version":3}
+w> wait home.k 3 60
+a> delete home.k
+a< {"version":1,"ok":true}
+w< {"version":1,"ok":true,"exists":false,"value":null,"key_version":0,"changed":true}
+# Se vence el plazo sin que cambie.
+w> wait home.k 0 1
+w< {"version":1,"ok":true,"exists":false,"value":null,"key_version":0,"changed":false}
+
+== yes: the space of each process
+a> write tmp.$PID(a).x 1
+a< {"version":1,"ok":true,"key_version":1}
+a> read tmp.$PID(a).x
+a< {"version":1,"ok":true,"exists":true,"value":1,"key_version":1}
+@ c = a
+c> read tmp.$PID(a).x
+c< {"version":1,"ok":true,"exists":true,"value":1,"key_version":1}
+b> read tmp.$PID(a).x
+b< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"tmp.$PID(a).x\". Declare  !# permission state.read \"tmp.$PID(a).x\"  in the script."}
+b> write tmp.$PID(a).x 2
+b< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to write \"tmp.$PID(a).x\". Declare  !# permission state.write \"tmp.$PID(a).x\"  in the script."}
+a> read tmp.$PID(a)
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"tmp.$PID(a)\". Declare  !# permission state.read \"tmp.$PID(a)\"  in the script."}
+a> read tmp.1.x
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"tmp.1.x\". Declare  !# permission state.read \"tmp.1.x\"  in the script."}
+a> delete tmp.$PID(a).x
+a< {"version":1,"ok":true}
+a> read tmp.$PID(a).x
+a< {"version":1,"ok":true,"exists":false,"value":null,"key_version":0}
+
+== yes: request
+a> request
+a< {"version":1,"ok":false,"code":"usage","error":"usage: request PERMISSION SCOPE [PERMISSION SCOPE ...]"}
+a> request state.read
+a< {"version":1,"ok":false,"code":"usage","error":"usage: request PERMISSION SCOPE [PERMISSION SCOPE ...]"}
+a> request state.read home.* state.write
+a< {"version":1,"ok":false,"code":"usage","error":"usage: request PERMISSION SCOPE [PERMISSION SCOPE ...]"}
+a> request bogus home.*
+a< {"version":1,"ok":false,"code":"permission","error":"unknown permission: bogus (there are state.read, state.write, state.delete, scripts.view, scripts.control, system.view, modules.use, screen.show, shares.read, shares.write, memory.read and memory.write)"}
+a> request state.read /etc
+a< {"version":1,"ok":false,"code":"permission","error":"state.read needs a scope like \"sensors.*\" or \"*\" (letters, digits, . _ - *)"}
+a> request state.read -
+a< {"version":1,"ok":false,"code":"permission","error":"state.read needs a scope like \"sensors.*\" or \"*\" (letters, digits, . _ - *)"}
+a> request scripts.view home.*
+a< {"version":1,"ok":false,"code":"permission","error":"scripts.view takes no scope"}
+a> request state.read home.* bogus x
+a< {"version":1,"ok":false,"code":"permission","error":"unknown permission: bogus (there are state.read, state.write, state.delete, scripts.view, scripts.control, system.view, modules.use, screen.show, shares.read, shares.write, memory.read and memory.write)"}
+a> read home.a
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"home.a\". Declare  !# permission state.read \"home.a\"  in the script."}
+a> request state.read home.*
+a< {"version":1,"ok":true,"granted":[{"permission":"state.read","scope":"home.*"}]}
+a> request state.read home.*
+a< {"version":1,"ok":true,"already_granted":true}
+a> request state.read home.* state.write home.w
+a< {"version":1,"ok":true,"granted":[{"permission":"state.read","scope":"home.*"},{"permission":"state.write","scope":"home.w"}]}
+a> request scripts.view -
+a< {"version":1,"ok":true,"granted":[{"permission":"state.read","scope":"home.*"},{"permission":"state.write","scope":"home.w"},{"permission":"scripts.view","scope":""}]}
+a> request scripts.control ticker
+a< {"version":1,"ok":true,"granted":[{"permission":"state.read","scope":"home.*"},{"permission":"state.write","scope":"home.w"},{"permission":"scripts.view","scope":""},{"permission":"scripts.control","scope":"ticker"}]}
+a> request memory.read *
+a< {"version":1,"ok":true,"granted":[{"permission":"state.read","scope":"home.*"},{"permission":"state.write","scope":"home.w"},{"permission":"scripts.view","scope":""},{"permission":"scripts.control","scope":"ticker"},{"permission":"memory.read","scope":"*"}]}
+a> status extra
+a< {"version":1,"ok":true,"pid":N,"uptime_s":N,"keys":0,"scripts":[{"name":"broken_app","state":"invalid_token","restarts":0,"reason":"the .pz does not match the token (changed by hand?)"},{"name":"plain_app","state":"app","restarts":0,"app":true},{"name":"reader_app","state":"app","restarts":0,"app":true},{"name":"store","state":"serving","restarts":0,"uptime_s":N,"module":true,"exports":["value","list","set","sum","nothing","broken","spin"],"calls":0},{"name":"ticker","state":"waiting","restarts":0,"uptime_s":N,"instructions":N,"cpu_ms":N,"last_line":"ticker: started"}],"connections":[{"pid":$PID(a),"uid":N,"script":"kintsugictl","permissions":[{"permission":"state.read","scope":"home.*"},{"permission":"state.write","scope":"home.w"},{"permission":"scripts.view","scope":""},{"permission":"scripts.control","scope":"ticker"},{"permission":"memory.read","scope":"*"}]}]}
+@ c = a
+c> read home.a
+c< {"version":1,"ok":true,"exists":false,"value":null,"key_version":0}
+b> read home.a
+b< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"home.a\". Declare  !# permission state.read \"home.a\"  in the script."}
+
+== yes: delegate and inherit
+a> delegate
+a< {"version":1,"ok":false,"code":"no_permission","error":"this process has no permissions to pass on"}
+a> inherit
+a< {"version":1,"ok":false,"code":"usage","error":"usage: inherit GRANT PERMISSION SCOPE [PERMISSION SCOPE ...]"}
+a> inherit x
+a< {"version":1,"ok":false,"code":"not_covered","error":"the grant is not valid for this process"}
+a> inherit x state.read
+a< {"version":1,"ok":false,"code":"usage","error":"usage: inherit GRANT PERMISSION SCOPE [PERMISSION SCOPE ...]"}
+a> inherit x state.read home.*
+a< {"version":1,"ok":false,"code":"not_covered","error":"the grant is not valid for this process"}
+a> request state.read home.* state.write home.w
+a< {"version":1,"ok":true,"granted":[{"permission":"state.read","scope":"home.*"},{"permission":"state.write","scope":"home.w"}]}
+a> delegate
+a< {"version":1,"ok":true,"grant":"HEX64"}
+a> delegate extra
+a< {"version":1,"ok":true,"grant":"HEX64"}
+@ b < a
+b> read home.a
+b< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"home.a\". Declare  !# permission state.read \"home.a\"  in the script."}
+b> inherit $GRANT state.read
+b< {"version":1,"ok":false,"code":"usage","error":"usage: inherit GRANT PERMISSION SCOPE [PERMISSION SCOPE ...]"}
+b> inherit $GRANT bogus x
+b< {"version":1,"ok":false,"code":"permission","error":"unknown permission: bogus (there are state.read, state.write, state.delete, scripts.view, scripts.control, system.view, modules.use, screen.show, shares.read, shares.write, memory.read and memory.write)"}
+b> inherit $GRANT state.read /
+b< {"version":1,"ok":false,"code":"permission","error":"state.read needs a scope like \"sensors.*\" or \"*\" (letters, digits, . _ - *)"}
+b> inherit $GRANT state.read *
+b< {"version":1,"ok":false,"code":"not_covered","error":"PID $PID(a) does not have state.read *"}
+b> inherit $GRANT state.read home.*.x
+b< {"version":1,"ok":false,"code":"not_covered","error":"PID $PID(a) does not have state.read home.*.x"}
+b> inherit $GRANT state.read home.* state.delete home.*
+b< {"version":1,"ok":false,"code":"not_covered","error":"PID $PID(a) does not have state.delete home.*"}
+b> read home.a
+b< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"home.a\". Declare  !# permission state.read \"home.a\"  in the script."}
+b> inherit $GRANT state.read home.*
+b< {"version":1,"ok":true,"granted":[{"permission":"state.read","scope":"home.*"}]}
+b> read home.a
+b< {"version":1,"ok":true,"exists":false,"value":null,"key_version":0}
+b> write home.w 1
+b< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to write \"home.w\". Declare  !# permission state.write \"home.w\"  in the script."}
+b> inherit $GRANT state.write home.w
+b< {"version":1,"ok":true,"granted":[{"permission":"state.read","scope":"home.*"},{"permission":"state.write","scope":"home.w"}]}
+b> write home.w 1
+b< {"version":1,"ok":true,"key_version":1}
+b> inherit $X(64) state.read home.*
+b< {"version":1,"ok":false,"code":"not_covered","error":"the grant is not valid for this process"}
+@ d < b
+d> inherit $GRANT state.read home.lamp
+d< {"version":1,"ok":true,"granted":[{"permission":"state.read","scope":"home.lamp"}]}
+# Quien no desciende de él no puede usar el pase.
+z> inherit $GRANT state.read home.*
+z< {"version":1,"ok":false,"code":"not_covered","error":"the grant is not valid for this process"}
+
+== yes: run
+a> run
+a< {"version":1,"ok":false,"code":"usage","error":"usage: run NAME"}
+a> run Bad/Name
+a< {"version":1,"ok":false,"code":"usage","error":"usage: run NAME"}
+a> run nope
+a< {"version":1,"ok":false,"code":"not_found","error":"no script named \"nope\" is installed"}
+a> run ticker
+a< {"version":1,"ok":false,"code":"not_app","error":"\"ticker\" is not an app (it has no  !# app ): it runs in the daemon"}
+a> run store
+a< {"version":1,"ok":false,"code":"not_app","error":"\"store\" is not an app (it has no  !# app ): it runs in the daemon"}
+a> run broken_app
+a< {"version":1,"ok":false,"code":"invalid_token","error":"the token of \"broken_app\" is not valid: the .pz does not match the token (changed by hand?)"}
+a> run plain_app
+a< {"version":1,"ok":true,"app":"plain_app","granted":[],"sha256_kbc":"HEX64"}
+a> delegate
+a< {"version":1,"ok":false,"code":"no_permission","error":"this process has no permissions to pass on"}
+a> run plain_app extra
+a< {"version":1,"ok":true,"app":"plain_app","granted":[],"sha256_kbc":"HEX64"}
+a> run reader_app
+a< {"version":1,"ok":true,"app":"reader_app","granted":[{"permission":"state.read","scope":"home.*"}],"sha256_kbc":"HEX64"}
+a> read home.a
+a< {"version":1,"ok":true,"exists":false,"value":null,"key_version":0}
+a> write home.a 1
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to write \"home.a\". Declare  !# permission state.write \"home.a\"  in the script."}
+a> run plain_app
+a< {"version":1,"ok":true,"app":"plain_app","granted":[{"permission":"state.read","scope":"home.*"}],"sha256_kbc":"HEX64"}
+
+== yes: modules
+a> module_get
+a< {"version":1,"ok":false,"code":"usage","error":"usage: module_get MODULE VARIABLE"}
+a> module_get store
+a< {"version":1,"ok":false,"code":"usage","error":"usage: module_get MODULE VARIABLE"}
+a> module_get store value
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to use the module \"store\". Declare  !# permission modules.use \"store\"  in the script."}
+a> module_call
+a< {"version":1,"ok":false,"code":"usage","error":"usage: module_call MODULE FUNCTION [JSON_ARRAY]"}
+a> module_call store
+a< {"version":1,"ok":false,"code":"usage","error":"usage: module_call MODULE FUNCTION [JSON_ARRAY]"}
+a> module_call store set [1]
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to use the module \"store\". Declare  !# permission modules.use \"store\"  in the script."}
+a> request modules.use *
+a< {"version":1,"ok":true,"granted":[{"permission":"modules.use","scope":"*"}]}
+a> module_get store value
+a< {"version":1,"ok":true,"value":"new"}
+a> module_get store list
+a< {"version":1,"ok":true,"value":[1,2]}
+a> module_get store value extra
+a< {"version":1,"ok":true,"value":"new"}
+a> module_get store set
+a< {"version":1,"ok":false,"code":"not_variable","error":"store.set is a function: call it"}
+a> module_get store secret
+a< {"version":1,"ok":false,"code":"not_exported","error":"the module \"store\" does not export \"secret\""}
+a> module_get store missing
+a< {"version":1,"ok":false,"code":"not_exported","error":"the module \"store\" does not export \"missing\""}
+a> module_get nope x
+a< {"version":1,"ok":false,"code":"not_found","error":"no script named \"nope\" is installed"}
+a> module_get ticker count
+a< {"version":1,"ok":false,"code":"not_module","error":"\"ticker\" is not a module (it needs !# module)"}
+a> module_get Bad/Name x
+a< {"version":1,"ok":false,"code":"usage","error":"invalid module name"}
+a> module_call store set ["a  b"]
+a< {"version":1,"ok":true,"value":"a  b"}
+a> module_call store set   {}
+a< {"version":1,"ok":false,"code":"value","error":"store.set: the arguments must be a JSON array"}
+a> module_call store set {
+a< {"version":1,"ok":false,"code":"value","error":"store.set: the arguments must be a JSON array"}
+a> module_call store set [1] [2]
+a< {"version":1,"ok":false,"code":"value","error":"store.set: the arguments must be a JSON array"}
+a> module_call store set [{"k":[null,true,1.5]}]
+a< {"version":1,"ok":true,"value":{"k":[null,true,1.5]}}
+a> module_get store value
+a< {"version":1,"ok":true,"value":{"k":[null,true,1.5]}}
+a> module_call store sum [1,2]
+a< {"version":1,"ok":true,"value":3}
+a> module_call store sum [1,2,3]
+a< {"version":1,"ok":true,"value":3}
+a> module_call store sum
+a< {"version":1,"ok":true,"value":null}
+a> module_call store nothing
+a< {"version":1,"ok":true,"value":null}
+a> module_call store nothing []
+a< {"version":1,"ok":true,"value":null}
+a> module_call store value
+a< {"version":1,"ok":false,"code":"not_function","error":"store.value is not a function"}
+a> module_call store secret
+a< {"version":1,"ok":false,"code":"not_exported","error":"the module \"store\" does not export \"secret\""}
+a> module_call store missing
+a< {"version":1,"ok":false,"code":"not_exported","error":"the module \"store\" does not export \"missing\""}
+a> module_call store broken
+a< {"version":1,"ok":false,"code":"error","error":"store.broken: [N] null has no method 'missing'"}
+a> module_call nope x
+a< {"version":1,"ok":false,"code":"not_found","error":"no script named \"nope\" is installed"}
+a> module_call ticker x
+a< {"version":1,"ok":false,"code":"not_module","error":"\"ticker\" is not a module (it needs !# module)"}
+a> module_call Bad/Name x
+a< {"version":1,"ok":false,"code":"usage","error":"invalid module name"}
+a> module_call store set ["$X(65600)"]
+a< {"version":1,"ok":false,"code":"limit","error":"the arguments are too large"}
+a> modules
+a< {"version":1,"ok":true,"modules":[{"name":"store","state":"serving","exports":["value","list","set","sum","nothing","broken","spin"],"calls":21,"sha256":"HEX64"}]}
+# Quien ya pasó la autorización de ver lee los datos de un módulo, pero no llama.
+b~ status => "name":"store"
+b> module_get store value
+b< {"version":1,"ok":true,"value":{"k":[null,true,1.5]}}
+b> module_call store nothing
+b< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to use the module \"store\". Declare  !# permission modules.use \"store\"  in the script."}
+# Parar un módulo corta la llamada en curso y lo que espera en su cola.
+c> request modules.use store
+c< {"version":1,"ok":true,"granted":[{"permission":"modules.use","scope":"store"}]}
+d> request modules.use store
+d< {"version":1,"ok":true,"granted":[{"permission":"modules.use","scope":"store"}]}
+c> module_call store spin
+a~ logs store => spinning
+d> hello$NLmodule_get store set
+d< {"version":1,"ok":true,"daemon":"kintsugi","pid":N}
+a> stop store
+a< {"version":1,"ok":true}
+c< {"version":1,"ok":false,"code":"not_running","error":"the module \"store\" stopped during the call"}
+d< {"version":1,"ok":false,"code":"not_running","error":"the module \"store\" stopped"}
+
+== yes: memory
+a> memory
+a< {"version":1,"ok":true,"root":[...],"scripts":[{"name":"broken_app","state":"invalid_token","running":false},{"name":"plain_app","state":"app","running":false},{"name":"reader_app","state":"app","running":false},{"name":"store","state":"serving","running":true},{"name":"ticker","state":"waiting","running":true}]}
+a> memory extra
+a< {"version":1,"ok":true,"root":[...],"scripts":[{"name":"broken_app","state":"invalid_token","running":false},{"name":"plain_app","state":"app","running":false},{"name":"reader_app","state":"app","running":false},{"name":"store","state":"serving","running":true},{"name":"ticker","state":"waiting","running":true}]}
+a> memory_get
+a< {"version":1,"ok":false,"code":"usage","error":"usage: memory_get SCRIPT [VARIABLE]"}
+a> memory_get Bad/Name
+a< {"version":1,"ok":false,"code":"usage","error":"invalid script name"}
+a> memory_get nope
+a< {"version":1,"ok":false,"code":"not_found","error":"no script named \"nope\" is installed"}
+a> memory_get plain_app
+a< {"version":1,"ok":false,"code":"not_running","error":"the script is not running"}
+a> memory_get $X(65)
+a< {"version":1,"ok":false,"code":"usage","error":"invalid script name"}
+a~ status => "name":"ticker","state":"waiting"
+a> memory_get ticker
+a< {"version":1,"ok":true,"value":{"count":{"type":"number","value":3},"label":{"type":"string","value":"tick"}}}
+a> memory_get ticker count
+a< {"version":1,"ok":true,"value":{"type":"number","value":3}}
+a> memory_get ticker count extra
+a< {"version":1,"ok":true,"value":{"type":"number","value":3}}
+a> memory_get ticker missing
+a< {"version":1,"ok":false,"code":"not_variable","error":"there is no global variable \"missing\""}
+a> memory_get ticker $X(64)
+a< {"version":1,"ok":false,"code":"usage","error":"the variable name is too long"}
+a> memory_get store secret
+a< {"version":1,"ok":true,"value":{"type":"number","value":7}}
+a> memory_get store set
+a< {"version":1,"ok":true,"value":{"type":"function","value":null}}
+a> memory_set
+a< {"version":1,"ok":false,"code":"usage","error":"usage: memory_set SCRIPT VARIABLE JSON"}
+a> memory_set ticker
+a< {"version":1,"ok":false,"code":"usage","error":"usage: memory_set SCRIPT VARIABLE JSON"}
+a> memory_set ticker count
+a< {"version":1,"ok":false,"code":"usage","error":"usage: memory_set SCRIPT VARIABLE JSON"}
+a> memory_set ticker count {
+a< {"version":1,"ok":false,"code":"value","error":"the value is not valid JSON: expected a key"}
+a> memory_set ticker missing 1
+a< {"version":1,"ok":false,"code":"not_variable","error":"there is no global variable \"missing\""}
+a> memory_set ticker label {"a" : [1, "b c"]}
+a< {"version":1,"ok":true,"value":{"type":"string","value":"tick"}}
+a> memory_get ticker label
+a< {"version":1,"ok":true,"value":{"type":"object","value":{"a":[1,"b c"]}}}
+a> memory_set store value 5
+a< {"version":1,"ok":true,"value":{"type":"string","value":"new"}}
+a> memory_get store value
+a< {"version":1,"ok":true,"value":{"type":"number","value":5}}
+a> memory_set nope x 1
+a< {"version":1,"ok":false,"code":"not_found","error":"no script named \"nope\" is installed"}
+a> memory_set plain_app x 1
+a< {"version":1,"ok":false,"code":"not_running","error":"the script is not running"}
+
+== yes: shutdown
+a> shutdown extra
+a< {"version":1,"ok":true}
+a< closed
+
+== no: what is denied
+a> hello
+a< {"version":1,"ok":true,"daemon":"kintsugi","pid":N}
+a> modules
+a< {"version":1,"ok":true,"modules":[{"name":"store","state":"serving","exports":["value","list","set","sum","nothing","broken","spin"],"calls":0,"sha256":"HEX64"}]}
+a> people
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> audit
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> system
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> status
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> logs
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> logs ticker
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> follow ticker
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> permissions
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> reload ticker
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> stop ticker
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> start ticker
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> stop nope
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> shutdown
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> request state.read home.*
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> read home.a
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"home.a\". Declare  !# permission state.read \"home.a\"  in the script."}
+a> write home.a 1
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to write \"home.a\". Declare  !# permission state.write \"home.a\"  in the script."}
+a> delete home.a
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to delete \"home.a\". Declare  !# permission state.delete \"home.a\"  in the script."}
+a> wait home.a
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"home.a\". Declare  !# permission state.read \"home.a\"  in the script."}
+a> delegate
+a< {"version":1,"ok":false,"code":"no_permission","error":"this process has no permissions to pass on"}
+a> inherit $X(64) state.read home.*
+a< {"version":1,"ok":false,"code":"not_covered","error":"the grant is not valid for this process"}
+a> module_get store value
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to use the module \"store\". Declare  !# permission modules.use \"store\"  in the script."}
+a> module_call store set [1]
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to use the module \"store\". Declare  !# permission modules.use \"store\"  in the script."}
+a> memory
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> memory_get ticker
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> memory_get ticker count
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> memory_set ticker count 1
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> run reader_app
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> run plain_app
+a< {"version":1,"ok":true,"app":"plain_app","granted":[],"sha256_kbc":"HEX64"}
+a> read home.a
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"home.a\". Declare  !# permission state.read \"home.a\"  in the script."}
+# Lo mal escrito se dice sin preguntar, o se pregunta antes, según la orden.
+a> request
+a< {"version":1,"ok":false,"code":"usage","error":"usage: request PERMISSION SCOPE [PERMISSION SCOPE ...]"}
+a> request bogus x
+a< {"version":1,"ok":false,"code":"permission","error":"unknown permission: bogus (there are state.read, state.write, state.delete, scripts.view, scripts.control, system.view, modules.use, screen.show, shares.read, shares.write, memory.read and memory.write)"}
+a> run
+a< {"version":1,"ok":false,"code":"usage","error":"usage: run NAME"}
+a> run nope
+a< {"version":1,"ok":false,"code":"not_found","error":"no script named \"nope\" is installed"}
+a> module_get
+a< {"version":1,"ok":false,"code":"usage","error":"usage: module_get MODULE VARIABLE"}
+a> stop
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> memory_get
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> memory_set
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> read
+a< {"version":1,"ok":false,"code":"key","error":"invalid key: use letters, digits, '.', '_' and '-' (at most 128)"}
+a> bogus
+a< {"version":1,"ok":false,"code":"command","error":"unknown command: bogus"}
+a> write tmp.$PID(a).x 1
+a< {"version":1,"ok":true,"key_version":1}
+a> pair-open
+a< {"version":1,"ok":false,"code":"remote","error":"remote connections are not enabled: set up a gateway first"}
+
+== requests: with a permission of the process, without asking again
+a> status
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+a> request scripts.view -
+a< {"version":1,"ok":true,"granted":[{"permission":"scripts.view","scope":""}]}
+a~ status => "name":"ticker","state":"waiting"
+a> logs ticker
+a< {"version":1,"ok":true,"name":"ticker","lines":["ticker: started"]}
+a> permissions
+a< {"version":1,"ok":true,"installed":[{"name":"broken_app","token":"invalid","reason":"the .pz does not match the token (changed by hand?)"},{"name":"plain_app","token":"valid","by":"...","installed":"...","serial":3,"permissions":[]},{"name":"reader_app","token":"valid","by":"...","installed":"...","serial":4,"permissions":[{"permission":"state.read","scope":"home.*"}]},{"name":"store","token":"valid","by":"...","installed":"...","serial":1,"permissions":[]},{"name":"ticker","token":"valid","by":"...","installed":"...","serial":2,"permissions":[]}],"temporary":[{"pid":$PID(a),"uid":N,"script":"kintsugictl","permissions":[{"permission":"scripts.view","scope":""}]}]}
+a> stop ticker
+a< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+b> stop ticker
+b< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+b> request scripts.control ticker
+b< {"version":1,"ok":true,"granted":[{"permission":"scripts.control","scope":"ticker"}]}
+b> reload store
+b< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+b> stop
+b< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+b> stop ticker
+b< {"version":1,"ok":true}
+b> start ticker
+b< {"version":1,"ok":true}
+b> reload ticker
+b< {"version":1,"ok":true}
+b> shutdown
+b< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+d> request scripts.control *
+d< {"version":1,"ok":true,"granted":[{"permission":"scripts.control","scope":"*"}]}
+d> stop
+d< {"version":1,"ok":false,"code":"usage","error":"usage: stop NAME"}
+d> shutdown
+d< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+d> stop nope
+d< {"version":1,"ok":false,"code":"not_found","error":"no script named \"nope\" is installed"}
+c> request memory.read store
+c< {"version":1,"ok":true,"granted":[{"permission":"memory.read","scope":"store"}]}
+c> memory
+c< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+c> memory_get store value
+c< {"version":1,"ok":true,"value":{"type":"string","value":"new"}}
+c> memory_get ticker count
+c< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+c> memory_set store value 1
+c< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+e> request memory.read * memory.write store
+e< {"version":1,"ok":true,"granted":[{"permission":"memory.read","scope":"*"},{"permission":"memory.write","scope":"store"}]}
+e> memory extra
+e< {"version":1,"ok":true,"root":[...],"scripts":[{"name":"broken_app","state":"invalid_token","running":false},{"name":"plain_app","state":"app","running":false},{"name":"reader_app","state":"app","running":false},{"name":"store","state":"serving","running":true},{"name":"ticker","state":"waiting","running":true}]}
+e> memory_get store value
+e< {"version":1,"ok":true,"value":{"type":"string","value":"new"}}
+e> memory_set store value 1
+e< {"version":1,"ok":true,"value":{"type":"string","value":"new"}}
+e> memory_set ticker count 1
+e< {"version":1,"ok":false,"code":"denied","error":"Authorization was not granted: authorization denied (test mode)"}
+f> request modules.use other
+f< {"version":1,"ok":true,"granted":[{"permission":"modules.use","scope":"other"}]}
+f> module_get store value
+f< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to use the module \"store\". Declare  !# permission modules.use \"store\"  in the script."}
+f> request modules.use st*
+f< {"version":1,"ok":true,"granted":[{"permission":"modules.use","scope":"other"},{"permission":"modules.use","scope":"st*"}]}
+f> module_get store value
+f< {"version":1,"ok":true,"value":1}
+f> module_call store set [2]
+f< {"version":1,"ok":true,"value":2}
+
+== yes other-gateway: only the gateway can open remote connections
+a> remote $TOKEN(phone)
+a< {"version":1,"ok":false,"code":"denied","error":"only kintsugi-gateway can open remote connections"}
+a> hello
+a< {"version":1,"ok":true,"daemon":"kintsugi","pid":N}
+a> read home.a
+a< {"version":1,"ok":false,"code":"no_permission","error":"this program has no permission to read \"home.a\". Declare  !# permission state.read \"home.a\"  in the script."}
+# El código lo abre quien tiene el token; usarlo, solo la pasarela (con códigos buenos: pairing.py).
+a> pair $X(64) $X(64) $X(64)
+a< {"version":1,"ok":false,"code":"denied","error":"only kintsugi-gateway can open remote connections"}
+a> pair-open
+a< {"version":1,"ok":false,"code":"usage","error":"usage: pair-open CODE SECONDS TOKEN (a code of 16 characters and at most 600 seconds)"}
+a> pair-open 2345-6789-ABCD-EFGH 600
+a< {"version":1,"ok":false,"code":"usage","error":"usage: pair-open CODE SECONDS TOKEN (a code of 16 characters and at most 600 seconds)"}
+a> pair-open 2345-6789-ABCD-EFG 600 $TOKEN(phone)
+a< {"version":1,"ok":false,"code":"usage","error":"usage: pair-open CODE SECONDS TOKEN (a code of 16 characters and at most 600 seconds)"}
+a> pair-open 2345-6789-ABCD-EFG1 600 $TOKEN(phone)
+a< {"version":1,"ok":false,"code":"usage","error":"usage: pair-open CODE SECONDS TOKEN (a code of 16 characters and at most 600 seconds)"}
+a> pair-open 2345-6789-ABCD-EFGHJ 600 $TOKEN(phone)
+a< {"version":1,"ok":false,"code":"usage","error":"usage: pair-open CODE SECONDS TOKEN (a code of 16 characters and at most 600 seconds)"}
+a> pair-open 2345-6789-ABCD-EFGH 0 $TOKEN(phone)
+a< {"version":1,"ok":false,"code":"usage","error":"usage: pair-open CODE SECONDS TOKEN (a code of 16 characters and at most 600 seconds)"}
+a> pair-open 2345-6789-ABCD-EFGH 601 $TOKEN(phone)
+a< {"version":1,"ok":false,"code":"usage","error":"usage: pair-open CODE SECONDS TOKEN (a code of 16 characters and at most 600 seconds)"}
+a> pair-open 2345-6789-ABCD-EFGH 6x $TOKEN(phone)
+a< {"version":1,"ok":false,"code":"usage","error":"usage: pair-open CODE SECONDS TOKEN (a code of 16 characters and at most 600 seconds)"}
+a> pair-open 2345-6789-ABCD-EFGH 600 $TOKEN(phone) more
+a< {"version":1,"ok":false,"code":"usage","error":"usage: pair-open CODE SECONDS TOKEN (a code of 16 characters and at most 600 seconds)"}
+a> pair-open 2345-6789-ABCD-EFGH 600 ????
+a< {"version":1,"ok":false,"code":"invalid_token","error":"the remote token is not valid base64"}
+a> pair-open 2345-6789-ABCD-EFGH 600 Zm9v
+a< {"version":1,"ok":false,"code":"invalid_token","error":"the token has no signature"}
+a> pair-open 2345-6789-ABCD-EFGH 600 $TOKEN(gone)
+a< {"version":1,"ok":false,"code":"revoked","error":"the remote token \"gone\" was removed or replaced"}
+a> pair-open 2345-6789-abcd-efgh 600 $TOKEN(phone)
+a< {"version":1,"ok":true,"pair":"phone","seconds":600}
+a> pair-open 23456789ABCDEFGH 1 $TOKEN(phone)
+a< {"version":1,"ok":true,"pair":"phone","seconds":1}
+
+== yes gateway: the gateway has no permissions of its own
+a> hello
+a< {"version":1,"ok":true,"daemon":"kintsugi","pid":N}
+a> read home.a
+a< {"version":1,"ok":false,"code":"remote","error":"the gateway must start the connection with remote TOKEN"}
+a> people
+a< {"version":1,"ok":false,"code":"remote","error":"the gateway must start the connection with remote TOKEN"}
+a> audit
+a< {"version":1,"ok":false,"code":"remote","error":"the gateway must start the connection with remote TOKEN"}
+a> system
+a< {"version":1,"ok":false,"code":"remote","error":"the gateway must start the connection with remote TOKEN"}
+a> status
+a< {"version":1,"ok":false,"code":"remote","error":"the gateway must start the connection with remote TOKEN"}
+a> modules
+a< {"version":1,"ok":false,"code":"remote","error":"the gateway must start the connection with remote TOKEN"}
+a> run plain_app
+a< {"version":1,"ok":false,"code":"remote","error":"the gateway must start the connection with remote TOKEN"}
+a> request state.read home.*
+a< {"version":1,"ok":false,"code":"remote","error":"the gateway must start the connection with remote TOKEN"}
+a> bogus
+a< {"version":1,"ok":false,"code":"remote","error":"the gateway must start the connection with remote TOKEN"}
+a> remote $TOKEN(phone)
+a< {"version":1,"ok":false,"code":"usage","error":"remote must be the first command of the connection"}
+a< closed
+b> pair-open 2345-6789-ABCD-EFGH 600 $TOKEN(phone)
+b< {"version":1,"ok":false,"code":"remote","error":"the gateway must start the connection with remote TOKEN"}
+b> pair
+b< {"version":1,"ok":false,"code":"usage","error":"pair must be the first command of the connection"}
+b< closed
+c> pair
+c< {"version":1,"ok":false,"code":"pair","error":"the code is wrong, was already used or expired"}
+c< closed
+d> pair $X(64) $X(64) $X(64)
+d< {"version":1,"ok":false,"code":"pair","error":"the code is wrong, was already used or expired"}
+d< closed
+
+== yes gateway: bad tokens
+a> remote
+a< {"version":1,"ok":false,"code":"invalid_token","error":"the remote token is not valid base64"}
+b> remote ????
+b< {"version":1,"ok":false,"code":"invalid_token","error":"the remote token is not valid base64"}
+c> remote $X(200)
+c< {"version":1,"ok":false,"code":"invalid_token","error":"the token has no signature"}
+d> remote $TOKEN(gone)
+d< {"version":1,"ok":false,"code":"revoked","error":"the remote token \"gone\" was removed or replaced"}
+e> remote e30KZWQyNTUxOTpBQUFB
+e< {"version":1,"ok":false,"code":"invalid_token","error":"the token signature is malformed"}
+f> remote Zm9v
+f< {"version":1,"ok":false,"code":"invalid_token","error":"the token has no signature"}
+f> read home.a
+f< {"version":1,"ok":false,"code":"remote","error":"the gateway must start the connection with remote TOKEN"}
+
+== yes gateway: what a remote connection can do
+a> remote $TOKEN(phone)
+a< {"version":1,"ok":true,"remote":"phone","expires":N,"permissions":[{"permission":"state.read","scope":"home.*"},{"permission":"state.write","scope":"home.*"},{"permission":"state.delete","scope":"home.*"},{"permission":"modules.use","scope":"store"}]}
+a> hello
+a< {"version":1,"ok":true,"daemon":"kintsugi","pid":N}
+a> read home.a
+a< {"version":1,"ok":true,"exists":false,"value":null,"key_version":0}
+a> write home.a 1
+a< {"version":1,"ok":true,"key_version":1}
+a> read home.a
+a< {"version":1,"ok":true,"exists":true,"value":1,"key_version":1}
+a> wait home.a 0 0
+a< {"version":1,"ok":true,"exists":true,"value":1,"key_version":1,"changed":true}
+a> wait home.a 1 1
+a< {"version":1,"ok":true,"exists":true,"value":1,"key_version":1,"changed":false}
+a> delete home.a
+a< {"version":1,"ok":true}
+a> modules
+a< {"version":1,"ok":true,"modules":[{"name":"store","state":"serving","exports":["value","list","set","sum","nothing","broken","spin"],"calls":0,"sha256":"HEX64"}]}
+a> module_get store value
+a< {"version":1,"ok":true,"value":"new"}
+a> module_call store set ["far"]
+a< {"version":1,"ok":true,"value":"far"}
+a> module_get store value
+a< {"version":1,"ok":true,"value":"far"}
+# Lo que no cubre su token, y lo mal escrito.
+a> read other.a
+a< {"version":1,"ok":false,"code":"no_permission","error":"the remote token \"phone\" has no permission to read \"other.a\""}
+a> write other.a 1
+a< {"version":1,"ok":false,"code":"no_permission","error":"the remote token \"phone\" has no permission to write \"other.a\""}
+a> delete other.a
+a< {"version":1,"ok":false,"code":"no_permission","error":"the remote token \"phone\" has no permission to delete \"other.a\""}
+a> wait other.a 0 0
+a< {"version":1,"ok":false,"code":"no_permission","error":"the remote token \"phone\" has no permission to read \"other.a\""}
+a> module_get ticker count
+a< {"version":1,"ok":false,"code":"no_permission","error":"the remote token \"phone\" has no permission to use the module \"ticker\""}
+a> module_call other x
+a< {"version":1,"ok":false,"code":"no_permission","error":"the remote token \"phone\" has no permission to use the module \"other\""}
+a> read
+a< {"version":1,"ok":false,"code":"key","error":"invalid key: use letters, digits, '.', '_' and '-' (at most 128)"}
+a> write home.a
+a< {"version":1,"ok":false,"code":"value","error":"missing value (JSON)"}
+a> module_get store
+a< {"version":1,"ok":false,"code":"usage","error":"usage: module_get MODULE VARIABLE"}
+a> module_call store broken
+a< {"version":1,"ok":false,"code":"error","error":"store.broken: [N] null has no method 'missing'"}
+# Lo demás no es para ella, ni con permiso ni sin él.
+a> people
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> audit
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> system
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> status
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> logs
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> logs ticker
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> follow ticker
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> permissions
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> reload ticker
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> stop ticker
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> start ticker
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> shutdown
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> request state.read *
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> delegate
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> inherit $X(64) state.read home.*
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> run plain_app
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> memory
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> memory_get store
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> memory_set store value 1
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> pair-open
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> pair-open 2345-6789-ABCD-EFGH 600 $TOKEN(phone)
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+a> bogus
+a< {"version":1,"ok":false,"code":"remote","error":"not available to remote connections"}
+# El espacio tmp.PID es de la pasarela, no suyo.
+a> read tmp.$PID(a).x
+a< {"version":1,"ok":false,"code":"no_permission","error":"the remote token \"phone\" has no permission to read \"tmp.$PID(a).x\""}
+b> remote $TOKEN(poor)
+b< {"version":1,"ok":true,"remote":"poor","expires":N,"permissions":[{"permission":"state.read","scope":"other.*"}]}
+b> read other.a
+b< {"version":1,"ok":true,"exists":false,"value":null,"key_version":0}
+b> read home.a
+b< {"version":1,"ok":false,"code":"no_permission","error":"the remote token \"poor\" has no permission to read \"home.a\""}
+b> modules
+b< {"version":1,"ok":true,"modules":[]}
+b> module_get store value
+b< {"version":1,"ok":false,"code":"no_permission","error":"the remote token \"poor\" has no permission to use the module \"store\""}
+# Un token por conexión, y al principio.
+a> remote $TOKEN(poor)
+a< {"version":1,"ok":false,"code":"usage","error":"remote must be the first command of the connection"}
+a< closed
+c> remote $TOKEN(phone)
+c< {"version":1,"ok":true,"remote":"phone","expires":N,"permissions":[{"permission":"state.read","scope":"home.*"},{"permission":"state.write","scope":"home.*"},{"permission":"state.delete","scope":"home.*"},{"permission":"modules.use","scope":"store"}]}
+c> pair
+c< {"version":1,"ok":false,"code":"usage","error":"pair must be the first command of the connection"}
+c< closed

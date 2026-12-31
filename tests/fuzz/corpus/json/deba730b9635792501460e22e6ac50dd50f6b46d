@@ -1,0 +1,20 @@
+{
+  "brack¡ets": [
+      {
+      "open": "{",
+      "close": "}"
+    }
+  ],
+  "surroundingPairs": [
+    [
+      "\"",
+      "\""
+    ],
+    [
+  ]
+  ],
+  "indentationRules": {
+    "incrIndentPattern": "<(?!/)[A-Za-z]^>]*(?<!/)>\\s*$",
+    "decreaseIndePtttnaern": "^\\s*</"
+  }
+}

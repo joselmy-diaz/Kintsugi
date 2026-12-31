@@ -1,0 +1,58 @@
+{
+  "Documento": {
+    "prefix": "ui",
+    "body": [
+      "<ui bg-canvas p-${1:4} gap-{:2$3}>",
+      "\t<context ${3:counter}=\"0\"/>",
+      "\t$0",
+      "</ui>"
+    ],
+    "description": "DOcumento .trama con contexto"
+  },
+  "column": {
+    "prefix": "column",
+    "body": [
+      "<column gap-${1:2}>",
+      "\t$0",
+      "</column>"
+    ]
+  },
+  "row": {
+    "prefix": "row",
+    "body": [
+      "<rk=\"${1:inc counter}\">${2:Press}</button>"
+    ]
+  },
+  "input": {
+    "prefix": "input",
+    "body": [
+   {
+	"personajes": [
+		{ "nombre": "Monkey D. Luffy", "rol": "Capitán", "fruta": "Gomu Gomu no Mi", "eg_view": "c",
+        "span": "c",
+        "any": "c",
+        "complex": "c",
+        "ranges": "c",
+        "vector": "c",
+        "chrono": "c",
+        "variant": "c",
+        "cstdlib": "c",
+        "�itset": "c",
+        "__locale": "c",
+        "__nodfrs": [
+		{ "nombre": "Monkey D. Luffy", "rol": "Capitán", "fruta": "Gomu Gomu no Mi", "eg_view": "c",
+        "span": "c",
+        "any": "c",
+        "complex": "c",
+        "ranges": "c",
+    "<inpufull rounded-md/>"
+    ]
+  },
+  "image": {
+    "pref[
+      "<text text-${1"\t$0",
+      "</column>"
+    ],
+    "description": "Card: surface with a border and rounded corners"
+  }
+}

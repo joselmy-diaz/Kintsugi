@@ -1,0 +1,9 @@
+// Un error dentro de un bucle compilado: el mismo mensaje y la misma línea
+// que con el intérprete (jit_diferencial).
+var k = 5;
+var r = 0;
+while (k > -3) {
+    r = r + 10 % k;
+    k = k - 1;
+}
+console.log("no llega", r);

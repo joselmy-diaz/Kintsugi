@@ -1,0 +1,10 @@
+// Un módulo con una llamada lenta (busy.pz la llama; watcher.pz lee n a la vez).
+!# module
+!# export work, n
+var n = 7;
+function work() {
+    var t = now();
+    while (now() - t < 1.5) {}
+    n += 1;
+    return n;
+}

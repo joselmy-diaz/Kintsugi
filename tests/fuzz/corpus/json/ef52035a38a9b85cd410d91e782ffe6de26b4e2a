@@ -1,0 +1,9 @@
+{
+    "files.associatiox": "c"
+   ,     "ranges": "c",
+        "vector": "c",
+        "chrono":"openxm",
+ "array": "c",
+  "string": "c",
+        "s": "disabled"
+}

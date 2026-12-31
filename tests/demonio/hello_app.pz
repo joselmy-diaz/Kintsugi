@@ -1,0 +1,3 @@
+// Una app instalada: kintsugictl run la abre en esta terminal.
+!# app
+console.log("app args:", args());

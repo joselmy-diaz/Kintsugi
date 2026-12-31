@@ -1,0 +1,18 @@
+// Verdadero y falso: if, while, ?:, && y || usan la misma regla que !
+// (falsos: false, null, 0, 0.0 y ""; todo lo demás es verdadero).
+var values = [false, 0, 0.0, "", true, 1, -1, 0.5, "0", " ", [], {}];
+for (v in values) {
+    var by_if = "F";
+    if (v) { by_if = "T"; }
+    var by_not = !v ? "F" : "T";
+    var by_ternary = v ? "T" : "F";
+    var by_and = (v && true) ? "T" : "F";
+    console.log(by_if + by_not + by_ternary + by_and);
+}
+var nothing = null;
+console.log(nothing ? "T" : "F");
+var text = "";
+var loops = 0;
+while (text) { loops += 1; }
+console.log("while", loops);
+console.log("" || "x", "" && "x");

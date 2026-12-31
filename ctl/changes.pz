@@ -1,0 +1,83 @@
+// En desarrollo: ¿lo instalado sigue siendo lo que hay en la carpeta del
+// proyecto? Con `!# dev "ask"` en project.pz, al instalar se guarda el hash de
+// cada archivo del programa; daemon.pz los compara al abrirlo (run) y en
+// start y reload. Sin !# dev no se guarda ni se mira nada.
+//
+//   changes.take(info, no_permissions)   los hashes de ahora (info: ctl.compile)
+//   changes.save(nombre, taken)          los guarda; con null, los borra
+//   changes.check(nombre)                null si nada cambió (o no hay !# dev), o
+//                                        {file, mode, no_permissions, changed: [rutas]}
+//   changes.same(nombre, archivo)        true si ese archivo está instalado sin cambios
+//
+// Están en share/kintsugi/dev/NOMBRE.json (menu.share_dir()), de quien instala:
+// no deciden permisos, y reinstalar pide la contraseña como siempre.
+!# import "admin"
+!# import "fs"
+!# import "./menu.pz" in menu
+!# import "./app_files.pz" in app_files
+!# export take, save, check, same
+
+function record_path(name) {
+    var share = menu.share_dir();
+    return share == null ? null : share + "/kintsugi/dev/" + name + ".json";
+}
+function read(name) {
+    var path = record_path(name);
+    var r = path != null && fs.exists(path) ? fs.json(path) : null;
+    // Si el proyecto ya no está ahí, lo instalado es lo único que hay.
+    return r != null && r.file != null && fs.exists(r.file) ? r : null;
+}
+
+// Los archivos del programa: los que se leen al compilar y los de !# files.
+function hashes(sources, project, files) {
+    var paths = [...sources, ...app_files.list(project, files)];
+    return paths.map(p => ({path: p, hash: admin.file_hash(p) ?? "missing"}));
+}
+
+function take(info, no_permissions) {
+    if (info.dev == "") { return null; }
+    var files = info.app ? info.files : [];
+    return {file: info.file, mode: info.dev, no_permissions: no_permissions == true,
+            project: info.project, files: files, sources: info.sources,
+            modules: info.connects.filter(c => c.path && c.path != info.file).map(c => c.path),
+            hashes: hashes(info.sources, info.project, files)};
+}
+
+function save(name, taken) {
+    var path = record_path(name);
+    if (path == null) { return taken == null; }
+    if (taken == null) { return fs.remove(path); }
+    return fs.mkdir(menu.share_dir() + "/kintsugi/dev") && fs.write(path, taken);
+}
+
+// Las rutas que cambiaron, aparecieron o ya no están.
+function differences(r) {
+    var current = hashes(r.sources, r.project, r.files);
+    var changed = current.filter(c => !r.hashes.some(h => h.path == c.path && h.hash == c.hash)).map(c => c.path);
+    var gone = r.hashes.map(h => h.path).filter(p => !current.some(c => c.path == p));
+    return [...changed, ...gone];
+}
+
+// Con los módulos que conecta: instalar el programa también los instala.
+function collect(name, seen) {
+    var r = read(name);
+    if (r == null || seen.includes(name)) { return []; }
+    seen.push(name);
+    var changed = differences(r);
+    for (m in r.modules) {
+        for (p in collect(menu.name_of_file(m), seen)) { if (!changed.includes(p)) { changed.push(p); } }
+    }
+    return changed;
+}
+
+function check(name) {
+    var r = read(name);
+    var changed = r == null ? [] : collect(name, []);
+    if (changed.length == 0) { return null; }
+    return {file: r.file, mode: r.mode, no_permissions: r.no_permissions, changed: changed};
+}
+
+function same(name, file) {
+    var r = read(name);
+    return r != null && r.file == file && collect(name, []).length == 0;
+}

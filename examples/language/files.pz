@@ -1,0 +1,19 @@
+// Un programa en varios archivos.
+//   kintsugictl examples/language/files.pz
+//
+// !# include "ruta"            pega el archivo aquí (sus nombres son globales)
+// !# import "ruta" in nombre   su propio espacio: nombre.algo (siempre el valor actual;
+//                              solo se cambia con sus funciones)
+// Las rutas son relativas a este archivo. Cada archivo se carga una sola vez.
+
+!# include "./modules/format.pz"
+!# import "./modules/geometry.pz" in geo
+
+// Este cuadrado no choca con el de geometria.pz
+function cuadrado(texto) { return "[" + texto + "]"; }
+
+linea("Círculo de radio 2", geo.areaCirculo(2));
+linea("Rectángulo 3 x 4", geo.areaRectangulo(3, 4));
+linea("Cálculos hechos", geo.total());
+linea("PI del módulo", geo.PI);
+linea("Mi cuadrado", cuadrado("hola"));

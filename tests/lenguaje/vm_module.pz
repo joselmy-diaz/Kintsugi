@@ -1,0 +1,38 @@
+// Plugin vm: información, módulos y estado de la VM (kintsugi_vm_api.h).
+
+!# import "vm"
+
+var info = vm.info();
+console.log(info.version == vm.version(), info.api_version, info.in_daemon);
+console.log(vm.has("console.log"), vm.has("vm.state"), vm.has("console.nope"), vm.has("nothing.x"), vm.has(""));
+console.log(vm.functions("nothing") == null);
+
+var count = 0;
+for (m in vm.modules()) { if (m.name == "vm") { count = m.functions; } }
+console.log("vm functions:", count);
+
+for (f in vm.functions("console")) {
+    if (f.name == "color") {
+        for (a in f.args) { console.log("color:", a.name, a.type, a.required); }
+    }
+}
+
+function depth(n) {
+    if (n == 0) { var st = vm.state(); return st.call_depth; }
+    return depth(n - 1);
+}
+var base = depth(0);
+console.log("depth +5:", depth(5) - base);
+var s = vm.state();
+console.log(s.call_depth_max, s.pending_waiters, s.memory_kb > 0);
+
+// Memoria raíz del proceso: las globales de esta VM están en root.
+var marca = 41;
+var mias = 0;
+for (e in vm.memory()) {
+    var v = vm.memory(e.name);
+    if (e.type == "object" && v != null && v.marca == 41) { mias = mias + 1; }
+}
+console.log("root has my globals:", mias == 1);
+console.log("memory_set:", vm.memory_set("shared_note", {a: 1}), vm.memory("shared_note").a);
+console.log("missing:", vm.memory("no_such_name") == null);

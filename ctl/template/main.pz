@@ -1,0 +1,23 @@
+// Entry point: a terminal program.
+//   kintsugictl main.pz                                run it without installing
+//   kintsugictl main.pz -- 2                           mark the task 2 as done
+//   kintsugictl install main.pz                        add it to the applications menu
+!# app
+!# import "./lib/format.pz" in fmt
+!# charget "./data/config.json" in config
+
+// Each task is {text, done}.
+var tasks = config.tasks.map(text => ({text: text, done: false}));
+
+for (word in args()) {
+    var task = tasks[(number(word) ?? 0) - 1];
+    if (task == null) {
+        console.stderr("There is no task " + word);
+        exit(1);
+    }
+    task.done = true;
+}
+
+console.log(config.title);
+tasks.forEach((task, i) => console.log((task.done ? "[x] " : "[ ] ") + fmt.numbered(i, task.text)));
+console.log(fmt.progress(tasks.filter(t => t.done).length, tasks.length));

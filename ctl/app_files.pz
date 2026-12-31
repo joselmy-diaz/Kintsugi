@@ -1,0 +1,111 @@
+// Los archivos de una app instalada (project.pz: !# files "./assets"): el
+// demonio guarda solo su código, así que se copian aparte y la app busca ahí
+// sus rutas relativas. Lo usa daemon.pz al instalar, al quitar y en run.
+//
+//   app_files.check(proyecto, rutas)     null si se pueden copiar, o qué pasa
+//   app_files.add(nombre, proyecto, archivo, rutas, código)   los copia; true si pudo
+//   app_files.remove(nombre)             los borra; true si no queda nada
+//   app_files.list(proyecto, rutas)      las rutas de cada archivo que se copiaría
+//   app_files.folder(nombre)             la carpeta de la app, o null si no tiene
+//
+// apps/NOMBRE/files/ tiene la misma forma que el proyecto; apps/NOMBRE/folder
+// dice en qué subcarpeta suya está el programa ("" en la raíz; sin !# files no hay
+// folder) y apps/NOMBRE/main, cuál es (un servidor web la abre con él).
+!# import "fs"
+!# import "./menu.pz" in menu
+!# export check, add, remove, folder, list
+
+var MAX_DEPTH = 32;   // un enlace a una carpeta de encima no acaba nunca
+
+function app_dir(share, name) { return share + "/kintsugi/apps/" + name; }
+function folder_of(path) { return path.slice(0, path.length - path.split("/").pop().length - 1); }
+
+// "./assets/" -> "assets"; "." -> "". null si se sale del proyecto.
+function inside(path) {
+    if (path.startsWith("/")) { return null; }
+    var parts = path.split("/").filter(p => p != "" && p != ".");
+    return parts.includes("..") ? null : parts.join("/");
+}
+
+function check(project, paths) {
+    for (p in paths) {
+        var rel = inside(p);
+        if (rel == null) { return "\"" + p + "\" is not inside the project"; }
+        if (!fs.exists(folder_of(project) + "/" + rel)) { return "there is no " + p + " in the project"; }
+    }
+    return null;
+}
+
+// Archivos y carpetas; de lo que hay dentro, no lo oculto (.git...).
+function copy(from, to, depth) {
+    if (!fs.is_dir(from)) { return fs.mkdir(folder_of(to)) && fs.copy(from, to); }
+    var entries = fs.list(from);
+    if (depth > MAX_DEPTH || entries == null || !fs.mkdir(to)) { return false; }
+    for (e in entries) {
+        if (!copy(e.path, to + "/" + e.name, depth + 1)) { return false; }
+    }
+    return true;
+}
+
+function list_into(path, found, depth) {
+    if (!fs.is_dir(path)) { found.push(path); return; }
+    if (depth > MAX_DEPTH) { return; }
+    for (e in (fs.list(path) ?? [])) { list_into(e.path, found, depth + 1); }
+}
+function list(project, paths) {
+    var found = [];
+    for (p in paths) {
+        var rel = inside(p);
+        if (rel != null) { list_into(folder_of(project) + (rel == "" ? "" : "/" + rel), found, 0); }
+    }
+    return found;
+}
+
+// Primero remove a secas: un enlace se quita sin entrar en lo que apunta.
+function remove_tree(path) {
+    if (fs.remove(path)) { return true; }
+    if (!fs.is_dir(path)) { return false; }
+    var entries = fs.list(path, {hidden: true});
+    if (entries == null) { return false; }
+    for (e in entries) { remove_tree(e.path); }
+    return fs.remove(path);
+}
+
+function add(name, project, file, paths, sources) {
+    if (!remove(name)) { return false; }
+    var root = folder_of(project);
+    var dir = app_dir(menu.share_dir(), name);
+    if (!add_code(root, dir, file, sources)) { return false; }
+    if (paths.length == 0) { return true; }
+    for (p in paths) {
+        var rel = inside(p);
+        var end = rel == "" ? "" : "/" + rel;
+        if (!copy(root + end, dir + "/files" + end, 0)) { return false; }
+    }
+    var sub = folder_of(file).slice(root.length);
+    return fs.mkdir(dir + "/files" + sub) && fs.write(dir + "/folder", sub);
+}
+
+// Su código: un servidor web lo compila para el navegador. Con algo de fuera del
+// proyecto no se puede copiar con su forma: esa app no se abre allí.
+function add_code(root, dir, file, sources) {
+    if (sources.some(s => !s.startsWith(root + "/"))) { return true; }
+    for (s in sources) { if (!copy(s, dir + "/files" + s.slice(root.length), 0)) { return false; } }
+    return fs.write(dir + "/main", file.slice(root.length + 1));
+}
+
+function remove(name) {
+    var share = menu.share_dir();
+    return share == null || remove_tree(app_dir(share, name));
+}
+
+// La de quien la abre o, si no la tiene, la de todos (instalada como root).
+function folder(name) {
+    for (share in [menu.share_dir(), menu.ROOT_SHARE]) {
+        if (share != null) {
+            var sub = fs.read(app_dir(share, name) + "/folder");
+            if (sub != null) { return app_dir(share, name) + "/files" + sub; }
+        }
+    }
+    return null;
+}

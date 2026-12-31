@@ -1,0 +1,14 @@
+// Un error sin catch dice desde dónde se llamó; el de la VM no para el programa.
+function read(list) { return list[3]; }
+function middle() {
+    return read([1]);
+}
+middle();
+console.log("goes on");
+function fail() { throw {message: "own error", code: 1}; }
+function outer() {
+    fail();
+    console.log("never");
+}
+outer();
+console.log("never either");

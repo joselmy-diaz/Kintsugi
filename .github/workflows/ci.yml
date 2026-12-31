@@ -1,0 +1,51 @@
+# Integración continua: compila y pasa las pruebas con ASan y con TSan (la
+# regla del proyecto antes de dar algo por terminado) y comprueba que las
+# rutas de la documentación existen. Trama y Karakuri son proyectos aparte: aquí
+# no están, así que se compila y se prueba sin ventanas.
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug-asan, debug-tsan]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang ninja-build cmake lemon pkg-config libedit-dev \
+            libssl-dev libffi-dev libdbus-1-dev
+          # TSan con el kernel de los runners (ASLR de 32 bits en mmap).
+          sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Compilar
+        run: |
+          cmake --preset ${{ matrix.preset }}
+          cmake --build --preset ${{ matrix.preset }}
+
+      - name: Pruebas
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        # test_tree de DataCore no enlaza con GCC; aquí es clang.
+        run: ctest --preset ${{ matrix.preset }} --output-on-failure -j "$(nproc)"
+
+  documentacion:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rutas citadas en la documentación
+        run: sh tests/docs/links.sh

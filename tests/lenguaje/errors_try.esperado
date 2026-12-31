@@ -1,0 +1,25 @@
+1 index 9 is outside the array (it has 1 items) errors_try.pz 2
+2 bottom bottom deep 5
+3 own 7
+4 42 43
+5 'missing' is not defined (no variable or function has that name)
+6 'n' is null, so it has no method 'go' (check where 'n' got its value)
+7 sin nombre
+8 Division by zero
+9 stop 2
+10 ab
+11 early
+12 [0, two, 3]
+13 after
+14 221
+15 CALL: call stack overflow (depth 5000) 9
+16 x
+17 sigue
+18 4000
+19 6
+20 late
+21 index 4 is outside the array (it has 1 items)
+22 'missing' is not defined (no variable or function has that name)
+23 cannot call null: it is not a function
+24 'missing' is not defined (no variable or function has that name)
+25 cannot call null: it is not a function

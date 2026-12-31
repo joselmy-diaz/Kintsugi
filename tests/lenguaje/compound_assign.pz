@@ -1,0 +1,30 @@
+// Asignación compuesta: +=, -=, *=, /=, %= (el índice se evalúa una vez).
+var i = 1;
+i += 1;
+i *= 10;
+i -= 5;
+i /= 3;
+console.log("i:", i);
+var r = 17;
+r %= 5;
+console.log("r:", r);
+var a = [1, 2, 3];
+a[1] += 40;
+var llamadas = 0;
+function idx() { llamadas += 1; return 2; }
+a[idx()] *= 2;
+console.log("a:", a, "llamadas:", llamadas);
+var o = {x: 1, sub: {y: 2}};
+o.x += 9;
+o.sub.y -= 1;
+console.log("o:", o.x, o.sub.y, o["x"]);
+var p = [{n: 1}];
+p[0].n += 4;
+console.log("p:", p[0].n);
+var s = "hola";
+s += " mundo";
+console.log("s:", s);
+var t = 0;
+for (var k = 0; k < 5; k += 1) { t += k; }
+console.log("t:", t);
+var x = 10; x+=2; console.log("sin espacios:", x);

@@ -1,0 +1,21 @@
+{
+  "$schema": "https:/m/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Kintsugi",
+  "scopeName": "source.kintsugi",
+  "patterns": [
+    {
+      "include": "#statements"
+    }
+  ],
+  "repository": {
+    "statements": {  "patterns": [
+        {
+          "include": "#commnect|cr|cha0rget|define|permission|permiso|module|export|app|aplicacion)?\\b",
+      "blabeCaptures": {
+        "0": {
+          "name": "punctuation.definition.di.diw*)",
+      "captures": {
+        "0": {
+        },
+        "4": {
+          "name": "support.funct((((((iongi"

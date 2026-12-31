@@ -1,0 +1,86 @@
+// Caso 4: cola acotada entre procesos. push acepta solo lo que cabe (por
+// número de mensajes y por bytes) y dice cuántos aceptó: quien produce debe
+// esperar y reintentar el resto (backpressure). La cola nunca pasa del
+// límite, así que la memoria del demonio no crece sin control.
+!# module
+!# export push, pop, done, reset, info
+
+var cap_items = 2000;
+var cap_bytes = 1000000;
+var producers = 1;
+var items = [];
+var head = 0;
+var bytes = 0;
+var pushed = 0;
+var popped = 0;
+var refused = 0;
+var finished = 0;
+var peak_items = 0;
+var peak_bytes = 0;
+
+function depth() { return items.length - head; }
+
+// Acepta mensajes de `batch` mientras quepan. Devuelve cuántos aceptó.
+function push(batch) {
+    var n = 0;
+    for (var i = 0; i < batch.length; i += 1) {
+        var size = batch[i].length;
+        if (depth() >= cap_items || bytes + size > cap_bytes) { break; }
+        items.push(batch[i]);
+        bytes += size;
+        n += 1;
+    }
+    pushed += n;
+    refused += batch.length - n;
+    if (depth() > peak_items) { peak_items = depth(); }
+    if (bytes > peak_bytes) { peak_bytes = bytes; }
+    return n;
+}
+
+// Saca hasta max_items mensajes sin pasar de max_bytes (el resultado de una
+// llamada al demonio no puede pasar de 64 KB). end: ya no llegará nada más.
+function pop(max_items, max_bytes) {
+    var out = [];
+    var size = 0;
+    while (head < items.length && out.length < max_items) {
+        var s = items[head].length + 4;
+        if (out.length > 0 && size + s > max_bytes) { break; }
+        out.push(items[head]);
+        size += s;
+        bytes -= items[head].length;
+        head += 1;
+    }
+    popped += out.length;
+    if (head > 4096) {
+        items = items.slice(head);
+        head = 0;
+    }
+    return {items: out, end: finished >= producers && depth() == 0};
+}
+
+function done() {
+    finished += 1;
+    return finished;
+}
+
+function reset(max_items, max_bytes, how_many) {
+    cap_items = max_items;
+    cap_bytes = max_bytes;
+    producers = how_many;
+    items = [];
+    head = 0;
+    bytes = 0;
+    pushed = 0;
+    popped = 0;
+    refused = 0;
+    finished = 0;
+    peak_items = 0;
+    peak_bytes = 0;
+    return true;
+}
+
+function info() {
+    return {depth: depth(), bytes: bytes, pushed: pushed, popped: popped, refused: refused,
+            finished: finished, peak_items: peak_items, peak_bytes: peak_bytes,
+            cap_items: cap_items, cap_bytes: cap_bytes};
+}

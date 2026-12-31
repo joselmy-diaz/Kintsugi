@@ -1,0 +1,21 @@
+{
+    "tasks": [
+        {
+            "type": "cld",
+            "label": "C/C++: gcc compilar archivo activo",
+                     "args": [
+                "-fdiage}/xtension}"
+            ],
+            "options": {
+              },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true        },
+            "detail": "Tarea generada por ÿÿÿÿÿÿurador."
+        }
+    ],
+    "version": "4.0.0"
+}

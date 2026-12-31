@@ -1,0 +1,10 @@
+libc open: true libm open: true
+strlen: 5 0
+pow: 1024
+abs: 7
+call: 3
+name: strlen returns: size_t args: string
+string: tsu
+symbol: true
+types: true true
+closed

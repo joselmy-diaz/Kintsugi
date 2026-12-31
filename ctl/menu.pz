@@ -1,0 +1,116 @@
+// Las apps instaladas en el menú de aplicaciones del escritorio: una entrada
+// .desktop y una copia de su icono (project.pz: !# name y !# icon). Lo usa
+// daemon.pz al instalar y al quitar.
+//
+//   menu.check_icon(ruta)        null si vale como icono, o qué le pasa
+//   menu.add(nombre, {title, icon, window})   crea o cambia la entrada; true si pudo
+//   menu.remove(nombre)          quita la entrada y el icono; true si no queda nada
+//   menu.name_of_file(ruta)      el nombre con el que se instala un .pz
+//   menu.name_of_app(ruta, título)   el de una app: el de su proyecto si es un main.pz
+//   menu.share_dir()             dónde van estas cosas (null: no se sabe)
+//
+// No necesita root: la entrada es de quien instala (~/.local/share). Si
+// kintsugictl corre como root, de todos (/usr/local/share); con KINTSUGI_DATA
+// (pruebas), dentro de esa carpeta.
+!# import "admin"
+!# import "fs"
+!# export check_icon, add, remove, share_dir, name_of_file, name_of_app, ROOT_SHARE
+
+var ROOT_SHARE = "/usr/local/share";
+var ICON_TYPES = [".svg", ".png"];   // los que admiten todos los escritorios
+
+function share_dir() {
+    var paths = admin.paths();
+    if (paths.test) { return paths.data + "/share"; }
+    if (paths.root) { return ROOT_SHARE; }
+    var xdg = env("XDG_DATA_HOME");
+    if (xdg && xdg.startsWith("/")) { return xdg; }
+    var home = env("HOME");
+    return home ? home + "/.local/share" : null;
+}
+
+// "My App.pz" -> "my-app"
+function name_of_file(path) {
+    var base = path.split("/").pop();
+    if (base.endsWith(".pz")) { base = base.slice(0, base.length - 3); }
+    return base.toLowerCase().replaceAll(" ", "-").replaceAll(".", "-");
+}
+
+// Todos los proyectos tienen un main.pz: con ese nombre, instalar uno pisaría
+// a otro. "Kintsugi Guide" -> "kintsugi-guide". Sin letras que valgan, "main".
+function name_of_app(path, title) {
+    var name = name_of_file(path);
+    if (name != "main" || !title) { return name; }
+    var out = "";
+    for (c in title.toLowerCase()) {
+        if ("abcdefghijklmnopqrstuvwxyz0123456789".includes(c)) {
+            out += c;
+        } else if (out != "" && !out.endsWith("-")) {
+            out += "-";
+        }
+    }
+    if (out.endsWith("-")) { out = out.slice(0, out.length - 1); }
+    return admin.valid_name(out) && !admin.reserved_name(out) ? out : name;
+}
+
+// El nombre de la entrada es también la clase de las ventanas de la app
+// (ctl_run_app en ctl/src/runner.c): así el escritorio les pone su icono.
+function id_of(name) { return "kintsugi-" + name; }
+function entry_path(share, name) { return share + "/applications/" + id_of(name) + ".desktop"; }
+function icon_path(share, name, type) { return share + "/kintsugi/icons/" + id_of(name) + type; }
+
+function type_of(path) { return ICON_TYPES.find(t => path.toLowerCase().endsWith(t)); }
+
+function check_icon(path) {
+    if (!fs.exists(path) || fs.is_dir(path)) { return "there is no file " + path; }
+    if (!type_of(path)) { return path + " is not an .svg or .png image"; }
+    return null;
+}
+
+// "my-app" -> "My app"
+function title_of(name) {
+    var words = name.replaceAll("-", " ").replaceAll("_", " ").trim();
+    return words == "" ? name : words.slice(0, 1).toUpperCase() + words.slice(1);
+}
+
+// Un texto como valor de una clave del .desktop.
+function value(text) { return text.replaceAll("\\", "\\\\"); }
+
+// Un argumento de Exec: entre comillas, con sus escapes, y % doble.
+function argument(text) {
+    var t = text.replaceAll("\\", "\\\\").replaceAll("\"", "\\\"").replaceAll("`", "\\`").replaceAll("$", "\\$");
+    return "\"" + t.replaceAll("%", "%%") + "\"";
+}
+
+function remove_icons(share, name) {
+    var ok = true;
+    for (t in ICON_TYPES) { ok = fs.remove(icon_path(share, name, t)) && ok; }
+    return ok;
+}
+
+function add(name, app) {
+    var share = share_dir();
+    if (share == null) { return false; }
+    if (!fs.mkdir(share + "/applications") || !remove_icons(share, name)) { return false; }
+    var icon = "application-x-executable";   // el de un programa cualquiera
+    if (app.icon) {
+        icon = icon_path(share, name, type_of(app.icon));
+        if (!fs.mkdir(share + "/kintsugi/icons") || !fs.copy(app.icon, icon)) { return false; }
+    }
+    return fs.write(entry_path(share, name),
+        "[Desktop Entry]\n" +
+        "Type=Application\n" +
+        "Name=" + value(app.title ? app.title : title_of(name)) + "\n" +
+        "Exec=" + value(argument(admin.paths().program) + " run " + name) + "\n" +
+        "Icon=" + value(icon) + "\n" +
+        "Terminal=" + (app.window ? "false" : "true") + "\n" +
+        "Categories=Utility;\n" +
+        "StartupWMClass=" + id_of(name) + "\n");
+}
+
+function remove(name) {
+    var share = share_dir();
+    if (share == null) { return true; }
+    var icons = remove_icons(share, name);
+    return fs.remove(entry_path(share, name)) && icons;
+}

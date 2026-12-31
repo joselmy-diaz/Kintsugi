@@ -1,0 +1,25 @@
+// Caso 3: escribe sin parar transacciones de varios pasos (con awaits en
+// medio) bajo un cerrojo de fila, hasta que stress.pz lo mata. Si muere a
+// mitad, el cerrojo y la transacción caducan solos. Cabecera: ME, ROWS, TTL, RATE.
+var commits = 0;
+while (true) {
+    pace();
+    var row = "row" + math.floor(math.random() * ROWS);
+    var lock = locks.acquire(row, ME, TTL);
+    if (lock == null || !lock.ok) {
+        await wait(0.01);
+        continue;
+    }
+    pace();
+    var tx = ledger.begin(ME, TTL);
+    for (var k = 0; k < 3; k += 1) {
+        pace();
+        ledger.put(tx, 1 + math.floor(math.random() * 9));
+        await wait(0.005);
+    }
+    pace();
+    if (ledger.commit(tx)) { commits += 1; }
+    pace();
+    locks.release(row, lock.token);
+    console.log("commit", commits);
+}

@@ -1,0 +1,64 @@
+# Generado por kit/vm/cmake/Sdk.cmake de Kintsugi: no editar.
+@SDK_PREFIX@
+include(CMakeFindDependencyMacro)
+find_dependency(Threads)
+
+if(NOT EXISTS "@SDK_LIBRARY@")
+    set(Kintsugi_FOUND FALSE)
+    set(Kintsugi_NOT_FOUND_MESSAGE "Kintsugi is configured but not built: @SDK_LIBRARY@ does not exist")
+    return()
+endif()
+
+# Cada compilador trae su sanitizer y no se pueden mezclar en un proceso.
+if(NOT "@SDK_SANITIZER@" STREQUAL "" AND CMAKE_C_COMPILER_ID AND NOT CMAKE_C_COMPILER_ID STREQUAL "@CMAKE_C_COMPILER_ID@")
+    set(Kintsugi_FOUND FALSE)
+    set(Kintsugi_NOT_FOUND_MESSAGE "This Kintsugi was built with @CMAKE_C_COMPILER_ID@ and the @SDK_SANITIZER@ sanitizer: use the same compiler (-DCMAKE_C_COMPILER=@CMAKE_C_COMPILER@) or a Kintsugi without sanitizer")
+    return()
+endif()
+
+set(Kintsugi_PLUGIN_API_VERSION @SDK_API_VERSION@)
+# Con qué sanitizer se compiló (vacío, address o thread): un plugin tiene que llevar el mismo.
+set(Kintsugi_SANITIZER "@SDK_SANITIZER@")
+# Los programas, para las pruebas de los plugins.
+set(Kintsugi_CTL "@SDK_CTL@")
+set(Kintsugi_VM "@SDK_VM@")
+set(Kintsugi_DAEMON "@SDK_DAEMON@")
+set(Kintsugi_INSTALLER "@SDK_INSTALLER@")
+# Donde este Kintsugi busca los plugins: ahí se instalan los suyos.
+set(Kintsugi_PLUGINS_DIR "@SDK_PLUGINS@")
+
+if(NOT TARGET Kintsugi::plugin)
+    add_library(Kintsugi::plugin SHARED IMPORTED)
+    set_target_properties(Kintsugi::plugin PROPERTIES
+        IMPORTED_LOCATION "@SDK_LIBRARY@"
+        IMPORTED_SONAME "libkintsugi_vm.so.2"
+        INTERFACE_INCLUDE_DIRECTORIES "@SDK_INCLUDE@"
+        INTERFACE_COMPILE_DEFINITIONS "KINTSUGI_VALUE_MODEL_@SDK_VALUE_MODEL@=1"
+        INTERFACE_LINK_LIBRARIES "Threads::Threads")
+endif()
+
+# El mismo sanitizer que Kintsugi en todo lo que enlaza con él (plugins y sus pruebas).
+if(Kintsugi_SANITIZER STREQUAL "address")
+    set(_kintsugi_flags -fsanitize=address,undefined)
+    set_target_properties(Kintsugi::plugin PROPERTIES
+        INTERFACE_COMPILE_OPTIONS "${_kintsugi_flags};-fno-omit-frame-pointer;-fno-sanitize-recover=undefined"
+        INTERFACE_LINK_OPTIONS "${_kintsugi_flags}")
+elseif(Kintsugi_SANITIZER STREQUAL "thread")
+    set_target_properties(Kintsugi::plugin PROPERTIES
+        INTERFACE_COMPILE_OPTIONS "-fsanitize=thread;-fno-omit-frame-pointer"
+        INTERFACE_LINK_OPTIONS "-fsanitize=thread")
+endif()
+
+# kintsugi_add_plugin(NOMBRE archivo.c...): libNOMBRE.so y NOMBRE.plugin (que
+# tiene que estar en la carpeta de quien llama) en <compilación>/plugins, y su
+# cmake --install en la carpeta de plugins de este Kintsugi.
+function(kintsugi_add_plugin name)
+    add_library(${name} SHARED ${ARGN})
+    target_link_libraries(${name} PRIVATE Kintsugi::plugin)
+    set_target_properties(${name} PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
+        C_VISIBILITY_PRESET hidden)
+    configure_file(${name}.plugin "${CMAKE_BINARY_DIR}/plugins/${name}.plugin" COPYONLY)
+    install(TARGETS ${name} LIBRARY DESTINATION "${Kintsugi_PLUGINS_DIR}")
+    install(FILES ${name}.plugin DESTINATION "${Kintsugi_PLUGINS_DIR}")
+endfunction()

@@ -1,0 +1,40 @@
+{
+  "DocumeNto": {
+    "prefix": "ui",
+    "body": [
+      "<ui bg-canvas p-${1:4} gap-${2:3}>",
+      "\t<context $\"/>",
+      "\t$0",
+      "</ui>"
+    ],
+    "description": "Documento .trama con contexto"
+  },
+  "column": {
+    "prefix": "column",
+    "body": [
+      "<column gap-${4:2}>",
+     "<grid grid",
+      "</grid>"
+    ]
+  },
+  "scroitset": "c",
+        "__loodfruiox": "c"
+   ,     "ranges": "c",
+        "vector": "c",
+        "chrono":"openxmL",
+        "arraame": "kintsugi",
+  "displayName": "Kintsugi",
+  "description": "Syntax colärs, completion, hovers, snippet.3.0",
+  "pue": "Kintsugi",
+  "description": "Syntax and a daemon view for Kintsugi scripts (. documents (.trama)",
+  "version": "0.3.0",
+  "publisher": "kintsugi",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  es",
+    "Snippets"enxmL",
+        "arraame": "kintsugi",
+  "displayName":0"c",
+    }

@@ -1,0 +1,36 @@
+{
+    "version": 3,
+    "configurePres}ts": [
+        {
+                      "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                ")INTSUGI_PROFILE": "ON"
+            }
+        },
+        {
+          "name": "system",
+            "displayName": "Install on the system (Release, plugins in <prefix>/lib/kintsugi/plugins)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_BUILD_MODEL": "KV64"
+            }
+        },
+        {
+            "name": "debug-tsan-chaos",
+            "displayName": "Debug + TSan + modo caos",
+            "inherits": "debug-tsan",
+            "cacheVariables": { "DC_CHAOS": "ON" }
+        }
+    ],
+    "buildPresets": [
+        { "name": "release", "configurePreset": "release" },
+        { "name": "profile", "configurePreset": "profile" },
+        { "name": "system", "configurePreset": "system" },
+        { "name": "debug-asan", "configurePreset": "debug-asan" },
+        { "name": "debug-tsan", "configurePreset": "debug-tsan" },
+        { "name": "debug-tsrelease", "output": { "outputOnFailure": true } },
+        { "name": "debug-asan", "configurePreset": "debug-asan", "output": { "outputOnFailure": true } },
+      

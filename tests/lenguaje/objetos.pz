@@ -1,0 +1,17 @@
+var p = {nombre: "Ana", "edad": 30, tags: [1, 2], sub: {x: 1}};
+console.log(p.nombre, p.edad, p.tags[1], p.sub.x);
+function saluda(persona) { return "hola " + persona.nombre; }
+console.log(saluda(p), saluda({nombre: "Luis"}));
+var lista = [{n: "a"}, {n: "b"}];
+console.log(lista[1].n);
+
+// Las palabras reservadas valen como nombres de campos.
+var words = {class: "c", default: 1, for: 2, in: 3, not: 4, null: 5, function: x => x * 2};
+words.new = 6;
+words.if = {this: 7};
+console.log(words.class, words.default, words.for, words.in, words.not, words.null, words.function(4), words.new, words.if.this, words?.class);
+var {class: kind, default: value = 0} = words;
+console.log(kind, value);
+switch (value) { default: console.log("label"); }
+function sw(v) { switch (v) { case 1: return {default: "one"}; default: return {class: "other"}; } }
+console.log(sw(1).default, sw(2).class);

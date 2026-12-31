@@ -1,0 +1,3 @@
+[submodule "kit/DataCore"]
+	path = kit/DataCore
+	url = https://github.com/joselmy-diaz/DataCore.git

@@ -1,0 +1,25 @@
+// kintsugictl remote terminal NAME: una terminal de otro equipo en esta (una conexión guardada con
+// remote connect), a través de su pasarela. Allí hace falta kintsugictl access terminal on y el
+// permiso terminal.open. Sale con el código de la shell, o con 255 si no se abrió o se cortó.
+!# import "admin"
+!# import "./messages.pz" in msg
+
+function usage() {
+    console.log("Usage: kintsugictl remote terminal NAME\n\n" +
+        "Open a terminal of another computer in this one. NAME: a connection saved with\n" +
+        "kintsugictl remote connect.\n\n" +
+        "That computer has to let this one: kintsugictl access terminal on, and the permission terminal.open.\n" +
+        "It exits with the code of the shell, or with 255 if it could not be opened or the connection was lost");
+}
+
+function main(argv) {
+    if (argv.includes("-h") || argv.includes("--help")) { usage(); return 0; }
+    if (argv.length != 1 || argv[0].startsWith("-")) { usage(); return 1; }
+    var r = admin.remote_terminal(argv[0]);
+    if (r.ok) { return r.exit; }
+    msg.error(argv[0] + ": " + r.error);
+    return 255;
+}
+
+var code = main(args());
+if (code != 0) { exit(code); }

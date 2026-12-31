@@ -1,0 +1,5 @@
+// Tiene ocupado al módulo slow con llamadas largas.
+!# connect "./slow.pz" in slow
+console.log("busy: calling");
+for (var i = 0; i < 10; i += 1) { slow.work(); }
+console.log("busy: done");

@@ -1,0 +1,33 @@
+{
+  "$scements": {
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#directive"
+        },
+        {
+          "include": "#markup"
+        },
+        {
+      },
+        {
+          "include": "#methods"
+        },
+        {
+          "include": "#calls"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#properties"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+   \/*\",ity.name.namespace.kintsugi"
+   Ú        }
+          }kintsugi"

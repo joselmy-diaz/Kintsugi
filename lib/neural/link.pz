@@ -1,0 +1,176 @@
+// neural/link — deja que un laboratorio (el de partinIde) vea y cambie las redes de un
+// programa mientras corre: sus valores, sus pesos y su código, pararlo y dar un paso.
+//
+//   !# import "neural/link" in link
+//   link.tick({                                     // en cada paso o en cada fotograma
+//       name: "Worm arena",
+//       nets: () => [{name: "Net 1", net}],         // las redes que se pueden mirar
+//       paused,                                     // si está en pausa
+//       onpause: on => pause(on),                   // parar o seguir
+//       onstep: () => one_cycle(),                  // un paso, en pausa
+//       onchange: (name, net) => { ... }            // la red nueva, ya comprobada
+//   });
+//
+// Solo `name` y `nets` hacen falta. Sin `onchange`, lo que se cambia va a la misma red.
+// tick da el nombre de la red que se mira, o null. Si nadie mira no hace nada: una vez por segundo ve si existe un archivo.
+//
+// Se hablan por archivos de una carpeta del usuario (folder()), donde solo escribe él:
+//   lab.json          {at}: hay un laboratorio abierto
+//   ID.about.json     {at, name, nets}: un programa que se puede mirar
+//   ID.ask.json       {at, watch, stops, orders}: lo que se le pide
+//   ID.state.json     {at, done, nets, watch, paused, stopped, data, values, problem}: lo que contesta
+// `at` son segundos: lo que lleva más de FRESH sin escribirse es de alguien que ya no está. Una orden
+// es {id, do: "set" (data) | "pause" (on) | "step"}, y `done`, el id de la última hecha.
+!# export tick, folder, look, programs, ask, state, leave
+!# import "fs"
+!# import "neural" in neural
+
+var FRESH = 4;          // segundos
+var OFTEN = 0.1;        // cada cuánto se contesta si miran
+var LARGEST = 20000;    // pesos de una red que se puede mirar
+
+function folder() { return (env("XDG_RUNTIME_DIR") ?? (env("HOME") ?? "/tmp") + "/.cache") + "/kintsugi-neural"; }
+
+// Lo escrito en un archivo, si es de ahora; si no, null. A medio escribir no es un JSON.
+function read(name) {
+    var path = folder() + "/" + name;
+    var data = fs.exists(path) ? from_json(fs.read(path) ?? "") : null;
+    return type(data) == "object" && type(data.at) == "number" && math.abs(time() - data.at) < FRESH ? data : null;
+}
+// Entero o nada: quien lo lee no ve la mitad.
+function write(name, data) {
+    var path = folder() + "/" + name;
+    return fs.write(path + ".new", to_json({...data, at: time()})) != false && fs.rename(path + ".new", path) != false;
+}
+
+// ------------------------------------------------------------- en el programa
+
+var me = {id: "p" + math.floor(time() * 1000) + "-" + math.floor(math.random() * 1000000), looked: 0, told: 0, watched: false,
+          done: 0, watch: "", stops: [], stopped: null, problem: null};
+
+// ¿Se cumple lo que pide parar? Solo al empezar a cumplirse: así se puede seguir.
+function check_stops(net, options) {
+    for (stop in me.stops) {
+        var value = (net.values[stop.layer] ?? [])[stop.n];
+        var now_is = value != null && (stop.above ? value > stop.value : value < stop.value);
+        if (now_is && !stop.was && options.onpause != null) {
+            me.stopped = {layer: stop.layer, n: stop.n, value};
+            options.onpause?.(true);
+        }
+        stop.was = now_is;
+    }
+}
+
+function same_stops(list) {
+    return list.length == me.stops.length && list.every((one, i) => {
+        var mine = me.stops[i];
+        return one.layer == mine.layer && one.n == mine.n && one.above == mine.above && one.value == mine.value;
+    });
+}
+
+function obey(order, one, options) {
+    if (order.do == "pause") {
+        me.stopped = null;
+        options.onpause?.(order.on == true);
+    } else if (order.do == "step") {
+        me.stopped = null;
+        options.onstep?.();
+    } else if (order.do == "set" && one != null) {
+        var made = neural.unpack(order.data);
+        me.problem = made.error;
+        if (made.error != null) { return; }
+        if (options.onchange != null) {
+            options.onchange?.(one.name, made.net);
+        } else {
+            for (key in made.net) { one.net[key] = made.net[key]; }
+        }
+    }
+}
+
+function talk(options) {
+    var t = time();
+    if (me.watched && me.stops.length > 0 && options.paused != true) {
+        var seen = options.nets?.().find(one => one.name == me.watch);
+        if (seen != null) { check_stops(seen.net, options); }
+    }
+    if (t - me.looked < (me.watched ? OFTEN : 1)) { return; }
+    me.looked = t;
+    if (read("lab.json") == null) {
+        if (me.told > 0) { drop(me.id); }
+        me.told = 0;
+        me.watched = false;
+        return;
+    }
+    var nets = options.nets?.() ?? [];
+    var names = nets.map(one => one.name);
+    if (t - me.told >= 1) {
+        me.told = t;
+        write(me.id + ".about.json", {name: options.name, nets: names});
+    }
+    var asked = read(me.id + ".ask.json");
+    me.watched = asked != null;
+    if (asked == null) { return; }
+    me.watch = asked.watch;
+    if (!same_stops(asked.stops)) { me.stops = asked.stops.map(one => ({...one, was: false})); }
+    var one = nets.find(it => it.name == me.watch);
+    for (order in asked.orders) {
+        if (order.id <= me.done) { continue; }
+        me.done = order.id;
+        obey(order, one, options);
+    }
+    // Lo que se acaba de cambiar puede ser ya otra red.
+    one = options.nets?.().find(it => it.name == me.watch);
+    var big = one != null && one.net.weights.length > LARGEST;
+    write(me.id + ".state.json", {
+        done: me.done, nets: names, watch: me.watch, paused: options.paused == true, stopped: me.stopped,
+        data: one == null || big ? null : neural.pack(one.net), values: one == null || big ? null : one.net.values,
+        problem: big ? "this network has more than " + LARGEST + " weights: open its file instead" : me.problem
+    });
+}
+
+// Da el nombre de la red que se mira desde el laboratorio, o null si nadie mira.
+function tick(options) {
+    talk(options);
+    return me.watched ? me.watch : null;
+}
+
+// ----------------------------------------------------------- en el laboratorio
+
+function drop(id) {
+    for (kind in ["about", "ask", "state"]) {
+        for (end in [".json", ".json.new"]) {
+            var path = folder() + "/" + id + "." + kind + end;
+            if (fs.exists(path)) { fs.remove(path); }
+        }
+    }
+}
+
+// Avisa de que hay un laboratorio (se llama cada segundo). false si no puede.
+function look() {
+    if (!fs.is_dir(folder()) && !fs.mkdir(folder())) { return false; }
+    return write("lab.json", {});
+}
+
+// Los programas que se pueden mirar: [{id, name, nets}]. Quita lo que dejaron otros.
+function programs() {
+    var out = [];
+    for (file in fs.list(folder()) ?? []) {
+        if (!file.name.endsWith(".about.json")) { continue; }
+        var id = file.name.slice(0, file.name.length - ".about.json".length);
+        var about = read(file.name);
+        if (about == null) { drop(id); } else { out.push({id, name: about.name, nets: about.nets}); }
+    }
+    return out;
+}
+
+// Lo que se le pide a uno: {watch, stops: [{layer, n, above, value}], orders}. Cada poco, o deja de contestar.
+function ask(id, {watch, stops = [], orders = []}) { return write(id + ".ask.json", {watch, stops, orders}); }
+
+// Lo último que ha contestado, o null.
+function state(id) { return read(id + ".state.json"); }
+
+// Deja de mirar a uno, o cierra el laboratorio (sin id).
+function leave(id = null) {
+    var path = folder() + "/" + (id == null ? "lab.json" : id + ".ask.json");
+    if (fs.exists(path)) { fs.remove(path); }
+}

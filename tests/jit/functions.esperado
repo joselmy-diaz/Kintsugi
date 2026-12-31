@@ -1,0 +1,14 @@
+default: [299]
+recursion: 2584 false true
+errors: 10 495920 stop 7 line 14 8
+map own: [stop 7 line 14, stop 107 line 14, stop 207 line 14]
+map out: stop 7 14 bad
+rethrown: stop 7!
+return: yesno2
+arguments: 600 251 1 44850 299
+shapes: {x: 3} {x: 4, y: 4} 299 {a: 2, b: 3}
+alone: {x: 4, y: 4, z: 1} {x: 5, y: 5}
+await: 11990
+deep: string
+after: 55
+bye

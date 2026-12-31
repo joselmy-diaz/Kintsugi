@@ -1,0 +1,53 @@
+// time — fechas y horas para mostrar (relojes, registros, widgets).
+//
+//   !# import "time" in clock
+//   clock.format(time(), "ddd DD MMM YYYY, HH:mm")   // "Thu 29 Feb 2024, 13:45"
+//   clock.ago(time() - 90)                            // "1 minute ago"
+//
+// Usa time() y date() del lenguaje; la hora es la local salvo que se pida UTC.
+!# export format, format_utc, ago, pad, day_name, month_name
+
+var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// n con ceros delante hasta `width` cifras: pad(7, 2) -> "07".
+function pad(n, width) {
+    var text = "" + n;
+    while (text.length < width) {
+        text = "0" + text;
+    }
+    return text;
+}
+
+// Nombre corto del día (0 es domingo, como date().weekday) y del mes (1-12).
+function day_name(weekday) { return DAYS[weekday]; }
+function month_name(month) { return MONTHS[month - 1]; }
+
+// Las partes de la fecha en el patrón: YYYY, MM, DD, HH, mm, ss y los
+// nombres ddd (día) y MMM (mes). Los nombres se ponen al final para que sus
+// letras no se tomen por otra parte.
+function fill(d, pattern) {
+    var text = pattern.replaceAll("MMM", "\u0001").replaceAll("ddd", "\u0002");
+    text = text.replaceAll("YYYY", "" + d.year).replaceAll("MM", pad(d.month, 2))
+               .replaceAll("DD", pad(d.day, 2)).replaceAll("HH", pad(d.hour, 2))
+               .replaceAll("mm", pad(d.minute, 2)).replaceAll("ss", pad(d.second, 2));
+    return text.replaceAll("\u0001", month_name(d.month)).replaceAll("\u0002", day_name(d.weekday));
+}
+
+// La hora `t` (segundos, como time(); null es ahora) con el patrón.
+function format(t, pattern) { return fill(date(t), pattern); }
+function format_utc(t, pattern) { return fill(date(t, true), pattern); }
+
+function plural(n, word) {
+    return n == 1 ? "1 " + word + " ago" : n + " " + word + "s ago";
+}
+
+// Cuánto hace de `t`: "just now", "5 minutes ago", "3 days ago"...
+function ago(t) {
+    var seconds = math.floor(time() - t);
+    if (seconds < 10) { return "just now"; }
+    if (seconds < 60) { return plural(seconds, "second"); }
+    if (seconds < 3600) { return plural(math.floor(seconds / 60), "minute"); }
+    if (seconds < 86400) { return plural(math.floor(seconds / 3600), "hour"); }
+    return plural(math.floor(seconds / 86400), "day");
+}

@@ -1,0 +1,18 @@
+// Módulo: se importa con  !# import "./modulos/geometria.pz" in geo
+// Sus nombres (PI, area...) quedan dentro de geo y no chocan con los tuyos.
+var PI = 3.14159;
+var calculos = 0;
+
+function cuadrado(x) { return x * x; }
+
+function areaCirculo(radio) {
+    calculos = calculos + 1;
+    return PI * cuadrado(radio);
+}
+
+function areaRectangulo(ancho, alto) {
+    calculos = calculos + 1;
+    return ancho * alto;
+}
+
+function total() { return calculos; }

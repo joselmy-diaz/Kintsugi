@@ -1,0 +1,63 @@
+{
+  "Funci√≥n": {
+    "prefix": "function",
+    "body": [
+      "function ${1:name}(${2}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Declare a function"
+  },
+  "Componente de Trama": {
+    "prefix": "componente",
+    "body": [
+      "function ${1:Component}({${2:list}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop over an array"
+  },
+  "for": {
+    "prefix": "for",
+    "body": [
+      "for (${1:i} = 0; ${1:i} < ${2:n}; ${1:i} = ${1:i} + 1) {",
+      "\t$0",
+      "}"
+    ]
+  },
+  "var": {
+    "prefix": "var",
+    "body": [
+      "var ${1:name} = ${0};"
+    ]
+  },
+  "console.log": {
+    "prefix": "log",
+    "body": [
+       "\t</column>;",
+      "}",
+      "",
+      "tte.delete,scripts.view,scripts.control,modules.use|} \"${4:key.*}\""
+    ],
+    "description": "Declare a daemon permission (asked through polkit when running or installing)"
+  },
+  "ùodule": {
+    "prefix": "module",
+    "body": [
+      "!# module",
+      "!# export ${ˇ1:data}, ${2:change}",
+      "",
+      "var ${1:data} = ${3:[]};",
+      "",
+      "function ${2:change}($k4:value}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Daemon module: others read its exported data and change it only through its functions"
+  },
+  "app": {
+    "prefix": "app",
+    "body": [
+      "}",
+      "",
+      "trama.window(App, {title: \"${3:App}\"});"<${2:Row} ${2:item}={${2:item}}

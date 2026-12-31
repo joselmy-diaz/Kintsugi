@@ -1,0 +1,390 @@
+// neural/formula — el código de una neurona: una fórmula con `sum`.
+//
+//   var parsed = formula.parse("sum > 0 ? sum : sum * 0.1");   // {tree, error}
+//   var f = formula.compile(parsed.tree);                      // f(sum)
+//
+// Números, sum, pi, + - * /, ( ), comparaciones, && || !, a ? b : c y las
+// funciones de FUNCTIONS. Nada más, a propósito: el código llega también
+// dentro de archivos .onnx de otros, y abrir uno no puede ejecutar un
+// programa. Además, todo esto existe en ONNX (neural/onnx.pz lo traduce).
+//
+// Un árbol es {op, args}: op "number" (value), "sum", un operador o una
+// función. Las comparaciones dan sí o no, que solo vale en una condición.
+//
+// Un bloque son varias líneas que reciben toda la capa anterior (in) y dan otra (out):
+//
+//   near = max(in[0], in[1])        // un nombre propio, para las líneas siguientes
+//   out[0] = near > 0.5 ? 1 : 0     // cada línea, una fórmula sin `sum`
+//   out[1] = in[2] * near           // una salida sin línea vale 0
+//
+//   var block = formula.parse_block(text, 3, 2);   // {steps, error}: 3 entradas y 2 salidas
+//   var f = formula.compile_block(block);          // f([1, 2, 3]) da las 2 salidas
+//   formula.trace(block, [1, 2, 3])                // lo que vale cada línea: [{line, name, value}]
+//
+// Por dentro todo son casillas: las entradas, las salidas y los nombres, en ese orden.
+!# export FUNCTIONS, parse, compile, parse_block, compile_block, trace, renumber
+
+// Cuántos números recibe cada una.
+var FUNCTIONS = {abs: 1, min: 2, max: 2, pow: 2, exp: 1, log: 1, sqrt: 1, tanh: 1, sin: 1, cos: 1, floor: 1, sign: 1};
+
+var LONGEST = 400;   // letras
+var DEEPEST = 24;    // unas cosas dentro de otras
+
+var tokens = [];
+var at = 0;
+var depth = 0;
+var problem = null;
+var cells = null;     // en un bloque: {inputs, outputs, names: {nombre: su casilla}, count}
+
+var BLOCK_LONGEST = 20000;   // letras de un bloque
+
+function fail(text) {
+    if (problem == null) { problem = text; }
+    return {op: "number", value: 0, args: []};
+}
+
+function is_digit(c) { return "0123456789".includes(c); }
+function is_letter(c) { return "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_".includes(c); }
+
+function split_tokens(text) {
+    var out = [];
+    var i = 0;
+    while (i < text.length) {
+        var c = text.slice(i, i + 1);
+        var end = i + 1;
+        if (c == " " || c == "\n" || c == "\t" || c == "\r") {
+            i += 1;
+            continue;
+        }
+        if (is_digit(c) || c == ".") {
+            while (end < text.length) {
+                var d = text.slice(end, end + 1);
+                var before = text.slice(end - 1, end);
+                if (!is_digit(d) && d != "." && d != "e" && !((d == "-" || d == "+") && before == "e")) { break; }
+                end += 1;
+            }
+            var value = number(text.slice(i, end));
+            if (value == null) {
+                fail("\"" + text.slice(i, end) + "\" is not a number");
+                return out;
+            }
+            out.push({kind: "number", text: text.slice(i, end), value});
+        } else if (is_letter(c)) {
+            while (end < text.length && (is_letter(text.slice(end, end + 1)) || is_digit(text.slice(end, end + 1)))) { end += 1; }
+            out.push({kind: "name", text: text.slice(i, end)});
+        } else {
+            var two = text.slice(i, i + 2);
+            if (["<=", ">=", "==", "!=", "&&", "||"].includes(two)) { end = i + 2; }
+            var sign = text.slice(i, end);
+            if (end == i + 1 && !(cells == null ? "+-*/()?:,<>!" : "+-*/()?:,<>![]=").includes(sign)) {
+                fail("\"" + sign + "\" is not allowed in the code of a neuron");
+                return out;
+            }
+            out.push({kind: "sign", text: sign});
+        }
+        i = end;
+    }
+    return out;
+}
+
+function peek() { return at < tokens.length ? tokens[at].text : ""; }
+
+function expect(text) {
+    if (peek() == text) {
+        at += 1;
+        return;
+    }
+    fail(at < tokens.length ? "expected \"" + text + "\" before \"" + peek() + "\"" : "missing \"" + text + "\" at the end");
+}
+
+function is_yes_no(tree) { return ["<", ">", "<=", ">=", "==", "!=", "&&", "||", "!"].includes(tree.op); }
+
+function wants_number(tree) { return is_yes_no(tree) ? fail("a comparison only goes in a condition: sum > 0 ? 1 : 0") : tree; }
+function wants_yes_no(tree) { return is_yes_no(tree) ? tree : fail("the condition has to be a comparison: sum > 0 ? 1 : 0"); }
+
+function parse_value() {
+    if (at >= tokens.length) { return fail("the code ends too soon"); }
+    var token = tokens[at];
+    at += 1;
+    if (token.kind == "number") { return {op: "number", value: token.value, args: []}; }
+    if (token.text == "(") {
+        var inside = parse_choice();
+        expect(")");
+        return inside;
+    }
+    if (token.kind != "name") { return fail("unexpected \"" + token.text + "\""); }
+    if (cells != null) {
+        if (token.text == "in" || token.text == "out") { return {op: "cell", index: parse_cell(token.text), args: []}; }
+        if (cells.names[token.text] != null) { return {op: "cell", index: cells.names[token.text], args: []}; }
+    } else if (token.text == "sum") {
+        return {op: "sum", args: []};
+    }
+    if (token.text == "pi") { return {op: "number", value: math.pi(), args: []}; }
+    var count = FUNCTIONS[token.text];
+    if (count == null && cells != null) { return fail("\"" + token.text + "\" has no value yet: use in[0], out[0], pi, a name of a line above or " + FUNCTIONS.keys().join(", ")); }
+    if (count == null) { return fail("\"" + token.text + "\" does not exist: use sum, pi or " + FUNCTIONS.keys().join(", ")); }
+    expect("(");
+    var args = [wants_number(parse_choice())];
+    while (peek() == "," && problem == null) {
+        at += 1;
+        args.push(wants_number(parse_choice()));
+    }
+    expect(")");
+    if (args.length != count) { return fail(token.text + " takes " + count + (count == 1 ? " number" : " numbers")); }
+    return {op: token.text, args};
+}
+
+// Lo que va detrás de `in` o de `out`: [2]. Da su casilla.
+function parse_cell(name) {
+    expect("[");
+    var token = at < tokens.length ? tokens[at] : null;
+    var most = name == "in" ? cells.inputs : cells.outputs;
+    if (problem == null && (token?.kind != "number" || math.floor(token.value) != token.value)) { fail(name + "[ ] takes a whole number: " + name + "[0]"); }
+    if (problem == null && token.value >= most) { fail("there is no " + name + "[" + token.text + "]: they go from 0 to " + (most - 1)); }
+    if (problem != null) { return 0; }
+    at += 1;
+    expect("]");
+    return name == "in" ? token.value : cells.inputs + token.value;
+}
+
+function parse_unary() {
+    var sign = peek();
+    if (sign != "-" && sign != "!") { return parse_value(); }
+    depth += 1;
+    if (depth > DEEPEST) { return fail("the code is too nested"); }
+    at += 1;
+    var inside = parse_unary();
+    depth -= 1;
+    if (sign == "!") { return {op: "!", args: [wants_yes_no(inside)]}; }
+    if (inside.op == "number") { return {op: "number", value: 0 - inside.value, args: []}; }
+    return {op: "neg", args: [wants_number(inside)]};
+}
+
+// Una fila de operadores del mismo nivel, de izquierda a derecha.
+var LEVELS = [["||"], ["&&"], ["<", ">", "<=", ">=", "==", "!="], ["+", "-"], ["*", "/"]];
+
+function parse_level(level) {
+    if (level == LEVELS.length) { return parse_unary(); }
+    var left = parse_level(level + 1);
+    while (problem == null && LEVELS[level].includes(peek())) {
+        var op = peek();
+        at += 1;
+        var right = parse_level(level + 1);
+        if (level < 2) {
+            left = {op, args: [wants_yes_no(left), wants_yes_no(right)]};
+        } else {
+            left = {op, args: [wants_number(left), wants_number(right)]};
+        }
+    }
+    return left;
+}
+
+function parse_choice() {
+    depth += 1;
+    if (depth > DEEPEST) { return fail("the code is too nested"); }
+    var tree = parse_level(0);
+    if (peek() == "?" && problem == null) {
+        at += 1;
+        var yes = wants_number(parse_choice());
+        expect(":");
+        var no = wants_number(parse_choice());
+        tree = {op: "?", args: [wants_yes_no(tree), yes, no]};
+    }
+    depth -= 1;
+    return tree;
+}
+
+function parse(text) {
+    problem = null;
+    cells = null;
+    at = 0;
+    depth = 0;
+    if (text.length > LONGEST) { return {tree: null, error: "the code is longer than " + LONGEST + " letters"}; }
+    tokens = split_tokens(text);
+    if (problem == null && tokens.length == 0) { fail("the code is empty"); }
+    var tree = null;
+    if (problem == null) {
+        tree = wants_number(parse_choice());
+        if (at < tokens.length) { fail("unexpected \"" + peek() + "\""); }
+    }
+    return {tree: problem == null ? tree : null, error: problem};
+}
+
+// La función de un árbol. Dividir entre 0 da 0.
+function compile(tree) {
+    var op = tree.op;
+    var value = tree.value;
+    if (op == "number") { return x => value; }
+    if (op == "sum") { return x => x; }
+    if (op == "cell") {
+        var index = tree.index;
+        return x => x[index];
+    }
+    var a = compile(tree.args[0]);
+    var b = tree.args.length > 1 ? compile(tree.args[1]) : null;
+    var c = tree.args.length > 2 ? compile(tree.args[2]) : null;
+    switch (op) {
+        case "+": return x => a(x) + b(x);
+        case "-": return x => a(x) - b(x);
+        case "*": return x => a(x) * b(x);
+        case "/": return x => {
+            var under = b(x);
+            return under == 0 ? 0 : a(x) / under;
+        };
+        case "neg": return x => 0 - a(x);
+        case "<": return x => a(x) < b(x);
+        case ">": return x => a(x) > b(x);
+        case "<=": return x => a(x) <= b(x);
+        case ">=": return x => a(x) >= b(x);
+        case "==": return x => a(x) == b(x);
+        case "!=": return x => a(x) != b(x);
+        case "&&": return x => a(x) && b(x);
+        case "||": return x => a(x) || b(x);
+        case "!": return x => !a(x);
+        case "?": return x => a(x) ? b(x) : c(x);
+        case "abs": return x => math.abs(a(x));
+        case "min": return x => math.min(a(x), b(x));
+        case "max": return x => math.max(a(x), b(x));
+        case "pow": return x => math.pow(a(x), b(x));
+        case "exp": return x => math.exp(a(x));
+        case "log": return x => math.log(a(x));
+        case "sqrt": return x => math.sqrt(a(x));
+        case "sin": return x => math.sin(a(x));
+        case "cos": return x => math.cos(a(x));
+        case "floor": return x => math.floor(a(x));
+        case "sign": return x => {
+            var n = a(x);
+            return n > 0 ? 1 : n < 0 ? -1 : 0;
+        };
+        case "tanh": return x => {
+            var e = math.exp(math.clamp(a(x), -20, 20) * 2);
+            return (e - 1) / (e + 1);
+        };
+    }
+    return x => 0;
+}
+
+// ------------------------------------------------------------------ un bloque
+
+// Una línea: "nombre = fórmula" o "out[n] = fórmula". Da {slot, name, tree}.
+function parse_line(text) {
+    at = 0;
+    depth = 0;
+    tokens = split_tokens(text);
+    if (problem != null) { return null; }
+    var name = tokens[0].text;
+    if (tokens[0].kind != "name") { return fail("a line is name = formula, or out[0] = formula"); }
+    at = 1;
+    var slot = null;
+    if (name == "out") {
+        slot = parse_cell("out");
+        name = "out[" + (slot - cells.inputs) + "]";
+    } else if (name == "in") {
+        return fail("in[ ] cannot be changed: give the value a name");
+    } else if (name == "pi" || name == "sum" || FUNCTIONS[name] != null) {
+        return fail("\"" + name + "\" cannot be the name of a value");
+    }
+    if (peek() != "=") { return fail("a line is name = formula, or out[0] = formula"); }
+    at += 1;
+    var tree = wants_number(parse_choice());
+    if (at < tokens.length) { fail("unexpected \"" + peek() + "\""); }
+    // El nombre, después de su fórmula: en la primera línea que lo lleva aún no vale nada.
+    if (slot == null) {
+        if (cells.names[name] == null) {
+            cells.names[name] = cells.count;
+            cells.count += 1;
+        }
+        slot = cells.names[name];
+    }
+    return {slot, name, tree};
+}
+
+// Las líneas de un bloque: {steps: [{line, slot, name, tree}], inputs, outputs, count, error}.
+function parse_block(text, inputs, outputs) {
+    problem = null;
+    cells = {inputs, outputs, names: {}, count: inputs + outputs};
+    var steps = [];
+    if (text.length > BLOCK_LONGEST) { fail("the block is longer than " + BLOCK_LONGEST + " letters"); }
+    var lines = problem == null ? text.split("\n") : [];
+    for (var i = 0; i < lines.length && problem == null; i += 1) {
+        for (part in lines[i].split("//")[0].split(";")) {
+            if (part.trim() == "" || problem != null) { continue; }
+            if (part.length > LONGEST) { fail("it is longer than " + LONGEST + " letters"); }
+            var step = problem == null ? parse_line(part) : null;
+            if (problem == null) { steps.push({...step, line: i + 1}); }
+        }
+        if (problem != null) { problem = "line " + (i + 1) + ": " + problem; }
+    }
+    if (problem == null && steps.length == 0) { fail("the block is empty"); }
+    var count = cells.count;
+    cells = null;
+    return {steps: problem == null ? steps : [], inputs, outputs, count, error: problem};
+}
+
+// Las casillas al empezar: lo que recibe y, lo demás, a cero.
+function cells_of(block, values) {
+    var all = values.slice(0, block.inputs);
+    while (all.length < block.count) { all.push(0); }
+    return all;
+}
+
+// Lo que no es un número (la raíz de un negativo...) vale 0, como en una neurona.
+function compile_block(block) {
+    var slots = block.steps.map(step => step.slot);
+    var made = block.steps.map(step => compile(step.tree));
+    return values => {
+        var all = cells_of(block, values);
+        for (var i = 0; i < made.length; i += 1) {
+            var f = made[i];
+            var value = f(all);
+            all[slots[i]] = value - value == 0 ? value : 0;
+        }
+        return all.slice(block.inputs, block.inputs + block.outputs);
+    };
+}
+
+// Lo que vale cada línea con esas entradas, para ver por dentro un bloque.
+function trace(block, values) {
+    var all = cells_of(block, values);
+    var out = [];
+    for (step in block.steps) {
+        var f = compile(step.tree);
+        var value = f(all);
+        value = value - value == 0 ? value : 0;
+        all[step.slot] = value;
+        out.push({line: step.line, name: step.name, value});
+    }
+    return out;
+}
+
+// El texto de un bloque cuando la capa que lee (`name`: "in") o la suya ("out") pierde la n: las
+// de detrás bajan un número. null si la usa. Los comentarios se quedan como están.
+function renumber(text, name, n) {
+    var used = false;
+    var lines = text.split("\n").map(line => {
+        var at_comment = line.indexOf("//");
+        var code = at_comment < 0 ? line : line.slice(0, at_comment);
+        var out = "";
+        var i = 0;
+        while (i < code.length) {
+            var end = i + 1;
+            if (!is_letter(code.slice(i, end)) && !is_digit(code.slice(i, end))) {
+                out += code.slice(i, end);
+                i = end;
+                continue;
+            }
+            while (end < code.length && (is_letter(code.slice(end, end + 1)) || is_digit(code.slice(end, end + 1)))) { end += 1; }
+            var word = code.slice(i, end);
+            out += word;
+            i = end;
+            var close = code.indexOf("]", i);
+            if (word != name || close < 0 || !code.slice(i, close).trim().startsWith("[")) { continue; }
+            var index = number(code.slice(i, close).trim().slice(1).trim());
+            if (index == n) { used = true; }
+            out += "[" + (index != null && index > n ? index - 1 : index) + "]";
+            i = close + 1;
+        }
+        return out + (at_comment < 0 ? "" : line.slice(at_comment));
+    });
+    return used ? null : lines.join("\n");
+}

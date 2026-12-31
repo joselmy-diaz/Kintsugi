@@ -1,0 +1,5 @@
+// Un módulo con datos: value se guarda en el disco.
+!# module
+!# export set, value
+var value = "new";
+function set(v) { value = v; return value; }

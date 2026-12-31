@@ -1,0 +1,24 @@
+// Las apps instaladas desde una carpeta (!# dev) que hay que instalar otra vez: una línea
+// NOMBRE<tab>ARCHIVO<tab>MOTIVO por cada una. Lo usa install.sh.
+//   kintsugictl tools/changed_apps.pz -- [--all] [REFERENCIA.kbc]
+// REFERENCIA: un .kbc recién compilado. Los de otra versión del bytecode ya no se cargan.
+!# import "fs"
+!# import "admin"
+!# import "../ctl/changes.pz" in changes
+!# import "../ctl/menu.pz" in menu
+
+var HEADER = 8;   // la marca y la versión (kit/vm/src/bytecode.c)
+var all = args().includes("--all");
+var reference = args().find(a => a != "--all");
+var version = reference == null ? null : fs.read_base64(reference, 0, HEADER);
+var scripts = admin.paths().scripts;
+
+for (e in fs.list(menu.share_dir() + "/kintsugi/dev") ?? []) {
+    if (!e.name.endsWith(".json")) { continue; }
+    var name = e.name.slice(0, e.name.length - 5), record = fs.json(e.path);
+    // Sin su carpeta, o ya desinstalada: no hay de dónde ni qué.
+    if (record?.file == null || !fs.exists(record.file) || !fs.exists(scripts + "/" + name + ".kbc")) { continue; }
+    var why = all ? "asked" : changes.check(name) != null ? "changed"
+        : version != null && fs.read_base64(scripts + "/" + name + ".kbc", 0, HEADER) != version ? "bytecode" : "";
+    if (why != "") { console.log(name + "\t" + record.file + "\t" + why); }
+}

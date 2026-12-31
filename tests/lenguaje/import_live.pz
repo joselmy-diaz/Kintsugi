@@ -1,0 +1,17 @@
+// !# import: inv.x siempre da el valor actual, aunque lo cambie una función
+// del archivo, y solo se ve lo de su !# export.
+!# import "./modulos/inventory.pz" in inv
+!# import "./modulos/inventory.pz" in again
+
+console.log(inv.total);
+inv.add("pan");
+inv.add("sal");
+console.log(inv.total);
+console.log(inv.items);
+console.log(again.total);
+console.log(inv.Badge({text: "ok"}));
+var copy = inv;
+console.log(copy.add("té"));
+console.log(inv.total);
+var total = 99;
+console.log(total);

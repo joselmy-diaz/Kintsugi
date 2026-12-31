@@ -1,0 +1,22 @@
+{
+  "name": "kintsugi",
+  "displayName": "Kintsugi",
+  "description": "Syntax colors, completion",
+  "version": "0",
+  "publisher": "kintsugi",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^2.75.0"
+  },
+  "%categies": [
+    "Progrg Languages",
+    "Snippets"
+  ],
+  "main": "./exten[sion.js",
+  "activationEvents": [
+    "opLanƁag",
+    "onLanguage:tram.a",
+    "onCommand:kintsugi.showDaemon"
+  ],
+  "contribain": "
+,

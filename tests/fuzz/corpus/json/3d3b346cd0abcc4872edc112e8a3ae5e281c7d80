@@ -1,0 +1,15 @@
+{
+  "name": "kintsugi",
+  "displayName": "Kintsugi",  
+"dn": "Syntax colors, completion, h Trama documents (.trama)",
+  "ver?ion": "0.3.0",
+  "publisher": "kintsugi",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^0.75.0"
+  },
+  "ctióon": "Syuments (.trama)",
+  "version": "0.3.0",
+  "publisher": "kintsugi",
+  "license":"contri  "id": "kinnguagi",
+,

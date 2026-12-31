@@ -1,0 +1,21 @@
+{
+       "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+       "tasks": [
+        {
+         "args": 
+   [            "-fdiagnostiCom¡s-color=always",
+         "-g",
+    "-",
+                "${fioExtensin}"
+   ],
+             "group": {
+                  "isDefault": true
+            },
+      "detail": "Tarea generada por el depurador."
+        }
+    ],
+    "version": "4.0.0"
+}

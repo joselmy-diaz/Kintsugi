@@ -1,0 +1,12 @@
+pending: pending true
+await: 0.05 done 0.05
+value: 42 text true
+not early: true pending
+cancel: true false cancelled true
+function: 8.01
+expression: 1.02
+several: [0.03, 0.01, 0.02]
+default: waiter 0
+file: datos de prueba
+wait_for: 0.05 true
+end

@@ -1,0 +1,185 @@
+// Códigos QR para enseñar un texto corto a una cámara.
+//   !# import "qr" in qr
+//   qr.matrix(texto)      filas de true (negro) y false, sin el borde blanco; null si no cabe
+//   qr.terminal(texto)    las líneas para una terminal, con su borde y sus colores; null si no cabe
+// Hasta 180 bytes: versiones 1 a 9, corrección M (se lee con un 15 % tapado o sucio).
+!# export matrix, terminal
+
+// Por versión: bytes de corrección de cada bloque y cuántos datos lleva cada bloque.
+var EC = [10, 16, 26, 18, 24, 16, 18, 22, 22];
+var BLOCKS = [[16], [28], [44], [32, 32], [43, 43], [27, 27, 27, 27], [31, 31, 31, 31], [38, 38, 39, 39], [36, 36, 36, 37, 37]];
+var ALIGN = [[], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46]];
+
+// Potencias y logaritmos en GF(256).
+var EXP = [], LOG = [];
+function tables() {
+    var x = 1;
+    for (var i = 0; i < 256; i += 1) { LOG.push(0); }
+    for (var i = 0; i < 255; i += 1) {
+        EXP.push(x);
+        LOG[x] = i;
+        x = x * 2;
+        if (x > 255) { x = math.bit_xor(x, 285); }
+    }
+}
+function times(a, b) { return a == 0 || b == 0 ? 0 : EXP[(LOG[a] + LOG[b]) % 255]; }
+
+// Los bytes de corrección de un bloque (Reed-Solomon).
+function correction(data, count) {
+    var generator = [1];
+    for (var i = 0; i < count; i += 1) {
+        var next = [...generator, 0];
+        for (var j = 0; j < generator.length; j += 1) { next[j + 1] = math.bit_xor(next[j + 1], times(generator[j], EXP[i])); }
+        generator = next;
+    }
+    var rest = [];
+    for (var i = 0; i < count; i += 1) { rest.push(0); }
+    for (byte in data) {
+        var factor = math.bit_xor(byte, rest[0]);
+        for (var i = 0; i < count; i += 1) { rest[i] = math.bit_xor(i + 1 < count ? rest[i + 1] : 0, times(generator[i + 1], factor)); }
+    }
+    return rest;
+}
+
+// Los bytes de un texto ASCII; null si tiene otra cosa.
+var ASCII = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+function bytes_of(text) {
+    var out = text.split("").map(c => ASCII.indexOf(c) + 32);
+    return out.includes(31) ? null : out;
+}
+function total(list) { return list.reduce((n, v) => n + v, 0); }
+
+// Los datos y su corrección, en el orden en que se dibujan.
+function codewords(bytes, version) {
+    var sizes = BLOCKS[version - 1], count = EC[version - 1], room = total(sizes);
+    // Modo de bytes (0100), cuántos (8 bits), los datos y cuatro ceros: todo va corrido medio byte.
+    var halves = [4, math.floor(bytes.length / 16), bytes.length % 16];
+    for (b in bytes) { halves.push(math.floor(b / 16)); halves.push(b % 16); }
+    halves.push(0);
+    var data = [];
+    for (var i = 0; i < halves.length; i += 2) { data.push(halves[i] * 16 + halves[i + 1]); }
+    var fill = 236;
+    while (data.length < room) { data.push(fill); fill = fill == 236 ? 17 : 236; }
+    var blocks = [], at = 0;
+    for (n in sizes) { blocks.push(data.slice(at, at + n)); at += n; }
+    var checks = blocks.map(b => correction(b, count)), out = [];
+    for (var i = 0; i < sizes.at(-1); i += 1) { for (b in blocks) { if (i < b.length) { out.push(b[i]); } } }
+    for (var i = 0; i < count; i += 1) { for (c in checks) { out.push(c[i]); } }
+    return out;
+}
+
+// El resto de dividir por un polinomio, con `bits` bits.
+function remainder(value, bits, polynomial) {
+    var top = math.shift_left(1, bits), n = value * top;
+    for (var i = 20; i >= bits; i -= 1) { if (n >= math.shift_left(1, i)) { n = math.bit_xor(n, polynomial * math.shift_left(1, i - bits)); } }
+    return n;
+}
+function bit(n, i) { return math.floor(n / math.shift_left(1, i)) % 2 == 1; }
+
+var MASKS = [(r, c) => (r + c) % 2 == 0, (r, c) => r % 2 == 0, (r, c) => c % 3 == 0, (r, c) => (r + c) % 3 == 0,
+             (r, c) => (math.floor(r / 2) + math.floor(c / 3)) % 2 == 0, (r, c) => r * c % 2 + r * c % 3 == 0,
+             (r, c) => (r * c % 2 + r * c % 3) % 2 == 0, (r, c) => ((r + c) % 2 + r * c % 3) % 2 == 0];
+
+// Lo que cuesta leerlo: tramos largos de un color, bloques lisos, y mucho más de un color que de otro.
+function penalty(rows) {
+    var size = rows.length, points = 0, dark = 0;
+    for (var a = 0; a < size; a += 1) {
+        var across = 0, down = 0, row = rows[a], before = a > 0 ? rows[a - 1] : null;
+        for (var b = 0; b < size; b += 1) {
+            if (row[b]) { dark += 1; }
+            across = b > 0 && row[b] == row[b - 1] ? across + 1 : 1;
+            down = b > 0 && rows[b][a] == rows[b - 1][a] ? down + 1 : 1;
+            points += (across == 5 ? 3 : across > 5 ? 1 : 0) + (down == 5 ? 3 : down > 5 ? 1 : 0);
+            if (before != null && b > 0 && row[b] == row[b - 1] && row[b] == before[b] && row[b] == before[b - 1]) { points += 3; }
+        }
+    }
+    return points + math.floor(math.abs(dark * 20 - size * size * 10) / (size * size)) * 10;
+}
+
+function matrix(text) {
+    if (EXP.length == 0) { tables(); }
+    var bytes = bytes_of(text);
+    var version = bytes == null ? -1 : BLOCKS.findIndex(sizes => total(sizes) >= bytes.length + 2);
+    if (version < 0) { return null; }
+    version += 1;
+    var size = 17 + 4 * version, rows = [], fixed = [];
+    for (var r = 0; r < size; r += 1) {
+        var a = [], b = [];
+        for (var c = 0; c < size; c += 1) { a.push(false); b.push(false); }
+        rows.push(a);
+        fixed.push(b);
+    }
+    var put = (r, c, dark) => { if (r >= 0 && c >= 0 && r < size && c < size) { rows[r][c] = dark; fixed[r][c] = true; } };
+    // Lo que no son datos: las líneas de puntos, los tres ojos y las marcas pequeñas.
+    for (var i = 0; i < size; i += 1) { put(6, i, i % 2 == 0); put(i, 6, i % 2 == 0); }
+    for (eye in [[3, 3], [3, size - 4], [size - 4, 3]]) {
+        for (var y = -4; y <= 4; y += 1) { for (var x = -4; x <= 4; x += 1) {
+            var far = math.max(math.abs(x), math.abs(y));
+            put(eye[0] + y, eye[1] + x, far != 2 && far != 4);
+        } }
+    }
+    var places = ALIGN[version - 1], last = places.at(-1);
+    for (r in places) { for (c in places) {
+        if (r == 6 && (c == 6 || c == last) || r == last && c == 6) { continue; }
+        for (var y = -2; y <= 2; y += 1) { for (var x = -2; x <= 2; x += 1) { put(r + y, c + x, math.max(math.abs(x), math.abs(y)) != 1); } }
+    } }
+    if (version >= 7) {
+        var known = version * 4096 + remainder(version, 12, 7973);
+        for (var i = 0; i < 18; i += 1) {
+            var side = size - 11 + i % 3, other = math.floor(i / 3);
+            put(other, side, bit(known, i));
+            put(side, other, bit(known, i));
+        }
+    }
+    var format = (mask) => {      // corrección M: 00
+        var bits = math.bit_xor(mask * 1024 + remainder(mask, 10, 1335), 21522);
+        for (var i = 0; i < 15; i += 1) {
+            var on = bit(bits, i);
+            put(i < 6 ? i : i < 8 ? i + 1 : size - 15 + i, 8, on);
+            put(8, i < 8 ? size - 1 - i : i == 8 ? 7 : 14 - i, on);
+        }
+        put(size - 8, 8, true);
+    };
+    format(0);
+    // Los datos, de dos en dos columnas, subiendo y bajando desde la esquina de abajo a la derecha.
+    var words = codewords(bytes, version), count = words.length * 8, at = 0, data = [], up = true;
+    for (var right = size - 1; right > 0; right -= 2) {
+        if (right == 6) { right = 5; }
+        for (var i = 0; i < size; i += 1) {
+            var r = up ? size - 1 - i : i;
+            for (c in [right, right - 1]) {
+                if (fixed[r][c]) { continue; }
+                data.push([r, c, at < count && bit(words[math.floor(at / 8)], 7 - at % 8)]);
+                at += 1;
+            }
+        }
+        up = !up;
+    }
+    // La máscara con la que se lee mejor.
+    var best = -1, least = 0;
+    var draw = (mask) => {
+        var over = MASKS[mask];
+        format(mask);
+        for (d in data) { rows[d[0]][d[1]] = d[2] != over(d[0], d[1]); }
+    };
+    for (var mask = 0; mask < 8; mask += 1) {
+        draw(mask);
+        var points = penalty(rows);
+        if (best < 0 || points < least) { best = mask; least = points; }
+    }
+    draw(best);
+    return rows;
+}
+
+// Dos filas por línea, con medios bloques: negro sobre blanco aunque la terminal sea oscura.
+function terminal(text) {
+    var rows = matrix(text);
+    if (rows == null) { return null; }
+    var size = rows.length, dark = (r, c) => r >= 0 && c >= 0 && r < size && c < size && rows[r][c], out = [];
+    for (var r = -4; r < size + 4; r += 2) {
+        var line = "";
+        for (var c = -4; c < size + 4; c += 1) { line += dark(r, c) ? (dark(r + 1, c) ? "█" : "▀") : dark(r + 1, c) ? "▄" : " "; }
+        out.push("\e[38;5;16;48;5;231m" + line + "\e[0m");
+    }
+    return out;
+}

@@ -1,0 +1,1 @@
+{"version":1,"serial":7,"groups":{"support":[{"permission":"scripts.view","scope":""},{"permission":"scripts.control","scope":"*"}]},"people":{"laptop":{"enabled":true,"groups":["support"],"permissions":[{"permission":"modules.use","scope":"settingshare"}]}},"changes":[{"serial":7,"time":"2026-12-27T10:00:00","by":"ana","action":"access.disable","target":"laptop"}]}

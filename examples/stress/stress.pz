@@ -1,0 +1,602 @@
+// Prueba de estrés de procesos, esperas y datos compartidos, escrita solo
+// en Kintsugi. Combina cuatro casos:
+//   1. "Falsa compartición": variables distintas en un mismo módulo (un solo
+//      actor del demonio) frente a una por módulo, con ráfagas y con await.
+//   2. Contención entre procesos + await: cerrojos que se tienen tomados
+//      durante un await, esperas circulares (deadlock), ceder el paso para
+//      siempre (livelock) y un círculo de llamadas dentro del propio demonio.
+//   3. Ráfagas de procesos que se crean y se matan a mitad de escribir.
+//   4. Cola acotada con cientos de miles de mensajes: backpressure.
+//
+// Los procesos son de verdad (vm.run lanza otro kintsugiCli y lo mata al
+// vencer su plazo). Los datos compartidos viven en módulos del demonio, no
+// en memoria compartida. La ventana se abre una sola vez: si ya hay una
+// abierta (hub.pz lo sabe), la segunda no se abre.
+//
+//   kintsugiCli install ejemplos/stress/stress.pz    (instala sus módulos)
+//   kintsugiCli ejemplos/stress/stress.pz            (desde su carpeta: lee workers/)
+//
+// Lo que no se puede medir desde Kintsugi está en README.md.
+!# app
+!# connect "./hub.pz" in hub
+!# connect "./slots.pz" in slots
+!# connect "./lane1.pz" in lane1
+!# connect "./lane2.pz" in lane2
+!# connect "./lane3.pz" in lane3
+!# connect "./lane4.pz" in lane4
+!# connect "./locks.pz" in locks
+!# connect "./ring_a.pz" in ring_a
+!# connect "./ring_b.pz" in ring_b
+!# connect "./ledger.pz" in ledger
+!# connect "./queue.pz" in queue
+!# import "vm"
+!# import "fs"
+!# import "trama"
+
+// --- Parámetros -------------------------------------------------------------
+var RATE = 1000;            // llamadas a módulos por segundo de cada proceso (el demonio corta en 2000)
+var FS_WORKERS = 8;         // caso 1
+var FS_SECONDS = 3;
+var BURST_ROUNDS = 6;       // caso 3
+var LEDGER_TTL = 0.6;
+var MICRO = 50000;          // caso 4: mensajes pequeños por productor
+var PRODUCERS = 3;
+var BIG = 12;               // mensajes de 48 KB por productor
+var QUEUE_ITEMS = 2000;
+var QUEUE_BYTES = 400000;
+
+// --- Estado -----------------------------------------------------------------
+var KEY = "" + now() + "-" + math.floor(math.random() * 1000000000);
+var SRC = {};
+var running = "";           // el caso que corre ahora ("" = ninguno)
+var live = 0;               // procesos trabajadores vivos
+var spawned = 0;
+var log_lines = [];
+var frame_gap = 0;          // el frame más largo mientras corre un caso (s)
+var frames = 0;
+var mem_base = 0;
+var mem_now = 0;
+var mem_peak = 0;
+var last_beat = 0;
+var fds_now = 0;
+
+function idle(title, what) { return {title: title, what: what, state: "idle", rows: [], note: ""}; }
+var r1 = idle("1 · False sharing + async", "8 processes bump their own counter: all in one module (one actor) vs. one module each, in bursts vs. paced with await.");
+var r2 = idle("2 · Cross-process contention + await", "A lock held across an await, AB/BA circular waits with and without a detector, and a call cycle inside the daemon.");
+var r3 = idle("3 · Process burst + shared state", "Processes are spawned and killed in the middle of multi-step transactions under row locks.");
+var r4 = idle("4 · Shared queue saturation", "3 producers send 150 000 small messages and 48 KB payloads into a bounded queue drained by a slow consumer.");
+
+// --- Utilidades -------------------------------------------------------------
+function ms(s) { return (s * 1000).toFixed(1) + " ms"; }
+function kb(k) { return k > 10240 ? (k / 1024).toFixed(1) + " MB" : k + " kB"; }
+
+function log(text) {
+    console.log(text);
+    var lines = log_lines + [text];
+    log_lines = lines.length > 60 ? lines.slice(lines.length - 60) : lines;
+}
+
+function q(s) { return "\"" + s + "\""; }
+
+// Un programa trabajador: !# connect de cada [módulo, nombre], las
+// variables (ya escritas como código) y workers/common.pz + el trabajador.
+function program(connects, vars, worker) {
+    var head = "";
+    for (c in connects) { head += "!# connect " + q(c[0]) + " in " + c[1] + "\n"; }
+    for (k in vars) { head += "var " + k + " = " + vars[k] + ";\n"; }
+    return head + SRC.common + "\n" + SRC[worker];
+}
+
+function spawn(code, timeout) {
+    live += 1;
+    spawned += 1;
+    return vm.run(code, {timeout: timeout, window: false});
+}
+
+// Espera a cada proceso con un for (un await dentro de map pararía la ventana).
+function collect(list) {
+    var out = [];
+    for (var i = 0; i < list.length; i += 1) {
+        out.push(await list[i]);
+        live -= 1;
+    }
+    return out;
+}
+
+// La línea "RESULT k=v k=v" de un trabajador, como objeto (null si no la hay).
+function parse(r) {
+    if (r == null || r.output == null) { return null; }
+    var found = null;
+    for (line in r.output.split("\n")) {
+        if (line.startsWith("RESULT")) {
+            found = {};
+            for (pair in line.split(" ").slice(1)) {
+                var kv = pair.split("=");
+                found[kv[0]] = number(kv[1]);
+            }
+        }
+    }
+    return found;
+}
+
+function first_error(results) {
+    for (r in results) {
+        if (parse(r) == null) {
+            var text = r == null ? "no result" : r.output.trim();
+            return text.length > 300 ? text.slice(0, 300) + "..." : text;
+        }
+    }
+    return null;
+}
+
+// Descriptores abiertos de este proceso (para ver si vm.run deja alguno).
+function count_fds() {
+    var list = fs.list("/proc/self/fd", {hidden: true});
+    return list == null ? -1 : list.length;
+}
+
+// Procesos trabajadores que siguen vivos (o zombis) después de esperarlos.
+function leftover_workers() {
+    var n = 0;
+    var entries = fs.list("/proc");
+    if (entries == null) { return -1; }
+    for (e in entries) {
+        if (e.dir && number(e.name) != null) {
+            var cmd = fs.read("/proc/" + e.name + "/cmdline");
+            if (cmd != null && cmd.includes(".kintsugi-run-")) { n += 1; }
+        }
+    }
+    return n;
+}
+
+function verdict(fails, warns) { return fails > 0 ? "fail" : (warns > 0 ? "warn" : "pass"); }
+
+function begin_case(name) {
+    running = name;
+    frame_gap = 0;
+    frames = 0;
+    mem_base = hub.memory();
+    mem_peak = mem_base;
+    log("── " + name);
+}
+
+// --- Caso 1 -----------------------------------------------------------------
+function bump_round(split, async_mode) {
+    slots.reset();
+    lane1.reset();
+    lane2.reset();
+    lane3.reset();
+    lane4.reset();
+    var start = now() + 2;
+    var list = [];
+    for (var i = 0; i < FS_WORKERS; i += 1) {
+        var target_name = split ? "lane" + (i % 4 + 1) : "slots";
+        list.push(spawn(program([[target_name, "target"]],
+                                {ID: "" + i, SECONDS: "" + FS_SECONDS, RATE: "" + RATE,
+                                 START: "" + start, ASYNC: async_mode ? "true" : "false"}, "bump"),
+                        FS_SECONDS + 15));
+    }
+    var results = collect(list);
+    var calls = 0;
+    var errors = 0;
+    var avg = 0;
+    var p99 = 0;
+    var max = 0;
+    var ok = 0;
+    for (r in results) {
+        var p = parse(r);
+        if (p != null) {
+            ok += 1;
+            calls += p.calls;
+            errors += p.errors;
+            avg += p.avg;
+            p99 = math.max(p99, p.p99);
+            max = math.max(max, p.max);
+        }
+    }
+    // Lo que cuentan los módulos tiene que ser lo que contaron los trabajadores.
+    var counted = 0;
+    if (split) {
+        for (t in [lane1.totals(), lane2.totals(), lane3.totals(), lane4.totals()]) { counted += t[0]; }
+    } else {
+        for (c in slots.totals()) { counted += c; }
+    }
+    return {calls: calls, errors: errors, avg: ok > 0 ? avg / ok : 0, p99: p99, max: max,
+            counted: counted, workers: ok, error: first_error(results)};
+}
+
+function case1() {
+    begin_case("false sharing");
+    r1 = {title: r1.title, what: r1.what, state: "running", rows: [], note: ""};
+    var rows = [];
+    var fails = 0;
+    var warns = 0;
+    var by = {};
+    for (mode in [[false, false], [true, false], [false, true], [true, true]]) {
+        var name = (mode[0] ? "one module each" : "same module") + (mode[1] ? ", await" : ", bursts");
+        log("case 1: " + name);
+        var m = bump_round(mode[0], mode[1]);
+        by[name] = m;
+        if (m.workers < FS_WORKERS) {
+            fails += 1;
+            log("worker failed: " + m.error);
+        }
+        if (m.counted != m.calls) { fails += 1; }
+        if (m.errors > 0) { warns += 1; }
+        rows.push([name, (m.calls / FS_SECONDS).toFixed(0) + " calls/s · avg " + ms(m.avg) + " · p99 " + ms(m.p99) +
+                   " · max " + ms(m.max) + (m.errors > 0 ? " · " + m.errors + " refused" : "")]);
+        rows.push(["  lost updates", "" + (m.calls - m.counted)]);
+    }
+    var same = by["same module, bursts"];
+    var split = by["one module each, bursts"];
+    if (same.p99 > 0 && split.p99 > 0) {
+        rows.push(["p99 same / split (bursts)", (same.p99 / split.p99).toFixed(2) + "×"]);
+    }
+    var same_a = by["same module, await"];
+    if (same.p99 > 0 && same_a.p99 > 0) {
+        rows.push(["p99 bursts / await (same)", (same.p99 / same_a.p99).toFixed(2) + "×"]);
+    }
+    r1 = {title: r1.title, what: r1.what, state: verdict(fails, warns), rows: rows,
+          note: "No cache lines here: a module is an actor, so the cost of sharing one is its queue. Real cache-line false sharing needs threads and shared memory (see README.md)."};
+}
+
+// --- Caso 2 -----------------------------------------------------------------
+function case2() {
+    begin_case("contention + await");
+    r2 = {title: r2.title, what: r2.what, state: "running", rows: [], note: ""};
+    var rows = [];
+    var fails = 0;
+    var warns = 0;
+    locks.reset();
+
+    // a) Esta ventana toma un cerrojo y se suspende en un await con él.
+    log("case 2a: lock held across await");
+    var mine = locks.acquire("hold", "window", 10);
+    var w = spawn(program([["locks", "locks"]], {LOCK: q("hold"), ME: q("contender"), RATE: "" + RATE,
+                                                 DEADLINE: "" + (now() + 12)}, "contender"), 20);
+    await wait(1.5);
+    var frames_before = frames;
+    var gap_before = frame_gap;
+    frame_gap = 0;
+    await wait(1.5);   // la ventana sigue dibujando mientras espera con el cerrojo tomado
+    var hold_frames = frames - frames_before;
+    var hold_gap = frame_gap;
+    frame_gap = math.max(gap_before, hold_gap);
+    var released_at = now();
+    locks.release("hold", mine.token);
+    var c = parse(collect([w])[0]);
+    if (c == null || c.got != 1) {
+        fails += 1;
+        rows.push(["contender", "never got the lock"]);
+    } else {
+        var handoff = c.got_at - released_at;
+        rows.push(["handoff after release", ms(handoff) + " (" + c.tries + " tries)"]);
+        if (handoff > 0.5 || handoff < -0.05) { warns += 1; }
+    }
+    rows.push(["window while holding", hold_frames + " frames, longest " + ms(hold_gap)]);
+    if (hold_frames < 10 || hold_gap > 0.25) { fails += 1; }
+
+    // b) Espera circular AB/BA: con detector y "educada" (sin detector).
+    for (mode in ["detect", "polite"]) {
+        log("case 2b: AB/BA " + mode);
+        locks.reset();
+        var start = now() + 2;
+        var deadline = start + 12;
+        var common = {ROUNDS: "5", HOLD: "0.2", MODE: q(mode), RATE: "" + RATE, START: "" + start,
+                      DEADLINE: "" + deadline};
+        var pair = [];
+        for (who in [["x", "L1", "L2"], ["y", "L2", "L1"]]) {
+            var vars = {ME: q(who[0]), FIRST: q(who[1]), SECOND: q(who[2])};
+            for (k in common) { vars[k] = common[k]; }
+            pair.push(spawn(program([["locks", "locks"]], vars, "cross"), 25));
+        }
+        var res = collect(pair).map(parse);
+        var took = now() - start;
+        var info = locks.info();
+        if (res[0] == null || res[1] == null) {
+            fails += 1;
+            rows.push([mode, "a worker failed"]);
+        } else {
+            var done = res[0].done + res[1].done;
+            var line = done + "/10 rounds in " + took.toFixed(1) + " s · " + (res[0].retries + res[1].retries) +
+                       " retries";
+            if (mode == "detect") { line += " · " + info.deadlocks + " deadlocks detected"; }
+            rows.push([mode == "detect" ? "AB/BA with detector" : "AB/BA polite (livelock probe)", line]);
+            if (done < 10) {
+                if (mode == "detect") { fails += 1; } else { warns += 1; }
+            }
+        }
+        if (info.held > 0) {
+            fails += 1;
+            rows.push(["  locks still held", "" + info.held]);
+        }
+    }
+
+    // c) Círculo de llamadas dentro del demonio: ring_a → ring_b → ring_a.
+    log("case 2c: call cycle in the daemon");
+    var ring = spawn(program([["ring_a", "ring_a"], ["ring_b", "ring_b"]], {RATE: "" + RATE}, "ring"), 30);
+    // Mientras el círculo está atascado, ¿siguen respondiendo los demás módulos?
+    var slowest = 0;
+    var probes = 0;
+    while (check(ring) == "pending" && probes < 80) {
+        var t0 = now();
+        hub.memory();
+        slowest = math.max(slowest, now() - t0);
+        probes += 1;
+        await wait(0.25);
+    }
+    var rr = parse(collect([ring])[0]);
+    if (rr == null) {
+        fails += 1;
+        rows.push(["call cycle", "worker failed or hung"]);
+    } else {
+        rows.push(["call cycle refused after", ms(rr.stuck) + (rr.stuck < 1 ? " (detected)" : " (by timeout)")]);
+        rows.push(["modules after the cycle", (rr.a == 1 && rr.b == 1 ? "both answer" : "NOT answering") +
+                   " · " + ms(rr.recover)]);
+        if (rr.a != 1 || rr.b != 1) { fails += 1; }
+        if (rr.stuck > 1) { warns += 1; }
+    }
+    rows.push(["other modules during the cycle", "slowest " + ms(slowest)]);
+    if (slowest > 0.5) { warns += 1; }
+
+    r2 = {title: r2.title, what: r2.what, state: verdict(fails, warns), rows: rows,
+          note: "In a window event a module call is a waiter: the window keeps drawing. A cycle between modules fails at once (code cycle)."};
+}
+
+// --- Caso 3 -----------------------------------------------------------------
+function case3() {
+    begin_case("process burst");
+    r3 = {title: r3.title, what: r3.what, state: "running", rows: [], note: ""};
+    var rows = [];
+    var fails = 0;
+    var warns = 0;
+    ledger.reset();
+    locks.reset();
+    var fds_before = count_fds();
+    var killed = 0;
+    var total = 0;
+    var t_start = now();
+    for (var round = 0; round < BURST_ROUNDS; round += 1) {
+        var size = 4 + math.floor(math.random() * 8);
+        log("case 3: round " + (round + 1) + ", " + size + " processes");
+        var list = [];
+        for (var i = 0; i < size; i += 1) {
+            var vars = {ME: q("w" + round + "-" + i), ROWS: "4", TTL: "" + LEDGER_TTL, RATE: "" + RATE};
+            list.push(spawn(program([["locks", "locks"], ["ledger", "ledger"]], vars, "writer"),
+                            0.4 + math.random() * 1.2));
+        }
+        for (r in collect(list)) {
+            total += 1;
+            if (r != null && r.timed_out) { killed += 1; }
+        }
+    }
+    var burst_time = now() - t_start;
+    await wait(LEDGER_TTL + 0.3);   // lo que dejaron los muertos tiene que caducar
+    var le = ledger.info();
+    var li = locks.info();
+    var fds_after = count_fds();
+    var leftover = leftover_workers();
+    rows.push(["processes", total + " spawned, " + killed + " killed mid-run, " + burst_time.toFixed(1) + " s"]);
+    rows.push(["transactions", le.committed + " committed, " + le.aborted + " abandoned and swept, " +
+               le.rejected + " refused (expired)"]);
+    rows.push(["invariant a + b", le.ok ? "holds (" + le.a + " + " + le.b + ")" : "BROKEN: " + le.a + " + " + le.b]);
+    rows.push(["left pending / locked", le.pending + " / " + li.held]);
+    rows.push(["locks expired from dead holders", "" + li.expired]);
+    rows.push(["fds in this process", fds_before + " → " + fds_after]);
+    rows.push(["worker processes left", "" + leftover]);
+    if (!le.ok || le.pending > 0 || li.held > 0) { fails += 1; }
+    if (leftover > 0) { fails += 1; }
+    if (fds_after > fds_before + 2) { fails += 1; }
+    if (le.committed == 0) { fails += 1; }
+    if (killed == 0) { warns += 1; }
+    r3 = {title: r3.title, what: r3.what, state: verdict(fails, warns), rows: rows,
+          note: "Processes are killed with their whole process group when their vm.run timeout ends. What they left half-done expires by lease."};
+}
+
+// --- Caso 4 -----------------------------------------------------------------
+function case4() {
+    begin_case("queue saturation");
+    r4 = {title: r4.title, what: r4.what, state: "running", rows: [], note: ""};
+    var rows = [];
+    var fails = 0;
+    var warns = 0;
+    queue.reset(QUEUE_ITEMS, QUEUE_BYTES, PRODUCERS);
+    var start = now() + 2;
+    var list = [];
+    for (var i = 0; i < PRODUCERS; i += 1) {
+        var vars = {ID: "" + i, MICRO: "" + MICRO, BATCH: "250", BIG: "" + BIG, BIG_SIZE: "48000",
+                    RATE: "" + RATE, START: "" + start};
+        list.push(spawn(program([["queue", "queue"]], vars, "producer"), 120));
+    }
+    list.push(spawn(program([["queue", "queue"]], {PRODUCERS: "" + PRODUCERS, POP: "600", PAUSE: "0.02",
+                                                   RATE: "" + RATE, START: "" + start,
+                                                   DEADLINE: "" + (start + 100)}, "consumer"), 120));
+    var results = collect(list);
+    var info = queue.info();
+    var parsed = results.map(parse);
+    var consumer = parsed[PRODUCERS];
+    var accepted = 0;
+    var backoffs = 0;
+    var errors = 0;
+    var refused_big = 0;
+    var seconds = 0;
+    for (var i = 0; i < PRODUCERS; i += 1) {
+        var p = parsed[i];
+        if (p == null) {
+            fails += 1;
+        } else {
+            accepted += p.accepted;
+            backoffs += p.backoffs;
+            errors += p.errors;
+            refused_big += p.too_big_refused;
+            seconds = math.max(seconds, p.seconds);
+        }
+    }
+    var expected = PRODUCERS * (MICRO + BIG);
+    if (consumer == null) {
+        fails += 1;
+        rows.push(["consumer", "failed: " + first_error(results)]);
+    } else {
+        rows.push(["messages", consumer.got + " received of " + expected + " sent (" + consumer.big + " of 48 KB)"]);
+        rows.push(["lost / duplicated or out of order", consumer.lost + " / " + consumer.dup]);
+        rows.push(["throughput", (consumer.got / consumer.seconds).toFixed(0) + " msg/s over " +
+                   consumer.seconds.toFixed(1) + " s"]);
+        if (consumer.got != expected || consumer.lost > 0 || consumer.dup > 0 || consumer.ended != 1) { fails += 1; }
+    }
+    rows.push(["backpressure", backoffs + " waits by producers · " + info.refused + " messages bounced while full (sent again)"]);
+    rows.push(["queue peak", info.peak_items + " / " + info.cap_items + " messages · " +
+               kb(math.floor(info.peak_bytes / 1024)) + " / " + kb(math.floor(info.cap_bytes / 1024))]);
+    rows.push(["70 KB message", refused_big == PRODUCERS ? "refused cleanly by the daemon" : "NOT refused"]);
+    rows.push(["daemon memory", kb(mem_base) + " → peak " + kb(mem_peak) + " → " + kb(hub.memory())]);
+    if (errors > 0) {
+        warns += 1;
+        rows.push(["refused calls", "" + errors]);
+    }
+    if (info.peak_items > info.cap_items || info.peak_bytes > info.cap_bytes) { fails += 1; }
+    if (backoffs == 0) { warns += 1; }
+    if (refused_big != PRODUCERS) { fails += 1; }
+    r4 = {title: r4.title, what: r4.what, state: verdict(fails, warns), rows: rows,
+          note: "The daemon also refuses more than 2000 module calls per second per connection and values over 64 KB: both are clean refusals, not queues."};
+}
+
+// --- Botones ----------------------------------------------------------------
+function finish() {
+    running = "";
+    fds_now = count_fds();
+    log("done");
+}
+
+function run_one(n) {
+    if (running != "") { return; }
+    if (n == 1) { case1(); }
+    if (n == 2) { case2(); }
+    if (n == 3) { case3(); }
+    if (n == 4) { case4(); }
+    finish();
+}
+
+function run_all() {
+    if (running != "") { return; }
+    case1();
+    case2();
+    case3();
+    case4();
+    finish();
+    save();
+}
+
+function save() {
+    var path = fs.cwd() + "/stress-results.json";
+    var ok = fs.write(path, {cases: [r1, r2, r3, r4], spawned: spawned, longest_frame: frame_gap});
+    log(ok ? "saved stress-results.json" : "could not save " + path);
+}
+
+// --- Cada frame -------------------------------------------------------------
+function tick(f) {
+    if (running != "") {
+        frames += 1;
+        if (f.dt > frame_gap && frames > 2) { frame_gap = f.dt; }
+    }
+    if (f.time - last_beat >= 1) {
+        last_beat = f.time;
+        hub.beat(KEY);
+        mem_now = hub.memory();
+        if (mem_now > mem_peak) { mem_peak = mem_now; }
+    }
+}
+
+// --- Vista ------------------------------------------------------------------
+var COLORS = {idle: "muted", running: "primary", pass: "success", warn: "warning", fail: "danger"};
+var LABELS = {idle: "not run", running: "running…", pass: "pass", warn: "warning", fail: "fail"};
+
+function Chip({text, color}) {
+    return <row size-auto p-[5] rounded-full bg-canvas border items-center gap-1.5>
+        <rect size-2 rounded-full color={color}/>
+        <text text-xs>{text}</text>
+    </row>;
+}
+
+function Stat({label, value}) {
+    return <column h-auto p-3 gap-1 rounded-lg bg-surface w-full>
+        <text text-[11] text-muted>{label}</text>
+        <text text-base>{value}</text>
+    </column>;
+}
+
+function Case({r, n}) {
+    return <column h-auto p-4 gap-2 rounded-xl bg-surface border>
+        <row h-auto gap-2 items-center>
+            <text text-lg>{r.title}</text>
+            <spacer w-full/>
+            <Chip text={LABELS[r.state]} color={COLORS[r.state]}/>
+            <button id={"run" + n} w-[80] h-8 rounded-lg center bg-primary
+                    opacity={running == "" ? 1 : 0.4} onClick={() => run_one(n)}>Run</button>
+        </row>
+        <text text-[13] text-muted>{r.what}</text>
+        {r.rows.map(row => <row h-auto gap-3>
+            <column w-[260] h-auto><text text-[13] text-muted>{row[0]}</text></column>
+            <text text-[13] select-text>{row[1]}</text>
+        </row>)}
+        {r.note == "" ? null : <text text-xs text-muted>{r.note}</text>}
+    </column>;
+}
+
+function App() {
+    return <ui bg-canvas flex-row>
+        <scroll id="cases" w-full h-full p-6 gap-4>
+            <row h-auto gap-3 items-center>
+                <column gap-1>
+                    <text text-[26]>Kintsugi stress test</text>
+                    <text text-sm text-muted>Real processes, awaits and daemon modules. Only one window at a time.</text>
+                </column>
+                <spacer w-full/>
+                <button id="all" w-[120] h-10 rounded-lg center bg-primary
+                        opacity={running == "" ? 1 : 0.4} onClick={run_all}>Run all</button>
+            </row>
+            <row h-auto gap-3>
+                <Stat label="RUNNING" value={running == "" ? "—" : running}/>
+                <Stat label="WORKERS ALIVE / SPAWNED" value={live + " / " + spawned}/>
+                <Stat label="LONGEST FRAME (THIS CASE)" value={ms(frame_gap)}/>
+                <Stat label="DAEMON MEMORY" value={kb(mem_now) + " (peak " + kb(mem_peak) + ")"}/>
+            </row>
+            <Case r={r1} n={1}/>
+            <Case r={r2} n={2}/>
+            <Case r={r3} n={3}/>
+            <Case r={r4} n={4}/>
+        </scroll>
+        <column w-[340] h-full p-4 gap-2 bg-surface>
+            <text text-sm text-muted>LOG</text>
+            <scroll id="log" w-full h-full gap-0.5>
+                {log_lines.map(l => <text text-xs select-text>{l}</text>)}
+            </scroll>
+        </column>
+    </ui>;
+}
+
+// --- Arranque ---------------------------------------------------------------
+function load_workers() {
+    for (name in ["common", "bump", "contender", "cross", "ring", "writer", "producer", "consumer"]) {
+        var text = fs.read("workers/" + name + ".pz");
+        if (text == null) { return false; }
+        SRC[name] = text;
+    }
+    return true;
+}
+
+var claimed = hub.claim(KEY);
+if (claimed == null) {
+    console.log("The stress test needs the daemon and its modules:");
+    console.log("  kintsugiCli install ejemplos/stress/stress.pz");
+} else if (!claimed) {
+    console.log("The stress test is already open in another window.");
+} else if (!load_workers()) {
+    hub.leave(KEY);
+    console.log("workers/ was not found next to stress.pz: run it from its folder (kintsugiCli ejemplos/stress/stress.pz).");
+} else {
+    fds_now = count_fds();
+    mem_now = hub.memory();
+    mem_peak = mem_now;
+    trama.window(App, {title: "Kintsugi stress test", width: 1280, height: 860, max_fps: 60, onframe: tick});
+    hub.leave(KEY);
+}
+ 

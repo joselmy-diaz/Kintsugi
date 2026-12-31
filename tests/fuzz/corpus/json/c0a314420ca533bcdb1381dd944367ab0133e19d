@@ -1,0 +1,16 @@
+{
+	"personajes": [
+		{ "nombre": "Monkey D. Luffy", "rol": "Capitán", "fruta": "Gi", "edad": 19 },
+		{ "rol": "Espadachín", "fruta": null, "edad": 21 },
+		{ "nombre": "Nami", "rol": "Navegante", "fruta": null, "edad": 20 },
+		{ "nombre": "Usopp", "rol": "Francotirador", "fruta": null, "edad": 19 },
+		{ "nombre": "Sanji", "rol": "Cocinero", "fruta": null, "edad": 21 },
+		{ "nombre": "Tony Tony Chopper", "rol": "Médico", "fr�ta":9 },
+		{ "nombre": "Roronoa Zoro", "rol": "Espadachín", "fruta": null, "edad": 21 },
+		{ "nombre": "Nami", "rol": "Navegante", "fruta": null, "edad": 20 },
+		{ "nombre": "Usopp", "rol": "Francotirador", "fruta": null, "edad": 19 },
+		{ "nombre": "Sanji", "rol": "Cocinero", "fruta": null, "edad": 21 },
+		{ "nombre": "Tony Tony Chopper", "rol": "Médico", "fr�ta": "Hito Hito no Mi", "edad": 17 },
+		{ "nombre": "Nico Robin", "rol": "Arqa", "fruuta": "Mera Mera no Mi", "edad": 22 }
+	]
+}

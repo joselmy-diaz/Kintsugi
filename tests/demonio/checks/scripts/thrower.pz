@@ -1,0 +1,5 @@
+// Una función que acaba con un throw no estropea las llamadas de después.
+!# module
+!# export refuse, count
+function refuse() { throw "not today"; }
+function count() { return [1, 2, 3].filter(n => n > 1).map(n => n * 2).length; }

@@ -1,0 +1,629 @@
+// neural/onnx — guarda y abre redes en ONNX (.onnx), el formato que usan
+// PyTorch, TensorFlow, onnxruntime o Netron (netron.app las dibuja).
+//
+//   !# import "neural/onnx" in onnx
+//   onnx.save(net, "brain.onnx");            // true, o false (y onnx.error())
+//   var net = onnx.load("brain.onnx");       // una red de "neural", o null
+//
+// Al guardar, el código de cada neurona se traduce a operaciones de ONNX: el
+// archivo da lo mismo en cualquier programa. Además va como texto en los
+// metadatos ("kintsugi.network"), para poder seguir editándolo aquí. Un bloque, también:
+// cada línea son operaciones sobre las columnas de la capa anterior.
+//
+// Al abrir valen las redes de otros programas que sean una capa detrás de
+// otra: Gemm o MatMul + Add, y las funciones de ACTIVATIONS. Los pesos van
+// con 32 bits, como es costumbre: cambian a partir de la séptima cifra.
+//
+// Un .onnx es un mensaje de protobuf: campos con un número, un tipo (0,
+// entero; 1, 8 bytes; 2, un trozo con su largo; 5, 4 bytes) y su valor.
+!# export save, load, error, encode, decode
+!# import "fs"
+!# import "neural" in neural
+!# import "neural/formula" in formula
+
+var problem = null;
+
+function fail(text) {
+    if (problem == null) { problem = text; }
+    return null;
+}
+
+// Qué falló la última vez, o null.
+function error() { return problem; }
+
+// Las funciones de ONNX que se reconocen, con su código.
+var ACTIVATIONS = {Softsign: "softsign", Tanh: "tanh", Sigmoid: "sigmoid", Relu: "relu", Identity: "linear",
+                   Sin: "sin(sum)", Cos: "cos(sum)", Abs: "abs(sum)", Exp: "exp(sum)", Neg: "-sum",
+                   Softplus: "log(1 + exp(sum))"};
+var OPERATORS = {"+": "Add", "-": "Sub", "*": "Mul", "/": "Div", neg: "Neg", "<": "Less", ">": "Greater",
+                 "<=": "LessOrEqual", ">=": "GreaterOrEqual", "==": "Equal", "&&": "And", "||": "Or", "!": "Not",
+                 "?": "Where", abs: "Abs", min: "Min", max: "Max", pow: "Pow", exp: "Exp", log: "Log", sqrt: "Sqrt",
+                 tanh: "Tanh", sin: "Sin", cos: "Cos", floor: "Floor", sign: "Sign"};
+
+// ------------------------------------------------------------ texto y números
+
+var ASCII = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+var codes = {};      // letra -> su número en Unicode
+for (var i = 0; i < ASCII.length; i += 1) { codes[ASCII.slice(i, i + 1)] = 32 + i; }
+codes["\n"] = 10;
+codes["\t"] = 9;
+
+// La letra de un número de Unicode.
+function letter(code) {
+    if (code >= 32 && code < 127) { return ASCII.slice(code - 32, code - 31); }
+    if (code > 65535) { return "?"; }
+    var hex = "";
+    for (var i = 0; i < 4; i += 1) {
+        var digit = code % 16;
+        hex = "0123456789abcdef".slice(digit, digit + 1) + hex;
+        code = math.floor(code / 16);
+    }
+    return from_json("\"\\u" + hex + "\"") ?? "?";
+}
+
+// Los bytes de un texto en UTF-8 (letras latinas; las demás, "?").
+function text_bytes(text) {
+    var out = [];
+    for (c in text) {
+        if (codes[c] == null && codes["é"] == null) {
+            for (var code = 160; code < 592; code += 1) { codes[letter(code)] = code; }
+        }
+        var code = codes[c] ?? 63;
+        if (code < 128) {
+            out.push(code);
+        } else {
+            out.push(192 + math.floor(code / 64), 128 + code % 64);
+        }
+    }
+    return out;
+}
+
+function read_text(bytes, from, to) {
+    var out = [];
+    var i = from;
+    while (i < to) {
+        var b = bytes[i];
+        var more = b < 128 ? 0 : b < 224 ? 1 : b < 240 ? 2 : 3;
+        var code = more == 0 ? b : b % (more == 1 ? 32 : more == 2 ? 16 : 8);
+        i += 1;
+        for (var k = 0; k < more && i < to; k += 1) {
+            code = code * 64 + bytes[i] % 64;
+            i += 1;
+        }
+        out.push(letter(code));
+    }
+    return out.join("");
+}
+
+var LARGEST = (2 - math.pow(2, -23)) * math.pow(2, 127);   // con 32 bits
+var SMALLEST = math.pow(2, -126);
+
+// Los 4 bytes de un número de 32 bits (IEEE 754), el más pequeño primero.
+function float_bytes(value) {
+    var bits = value < 0 ? 2147483648 : 0;
+    var size = math.abs(value);
+    if (!(size < LARGEST)) { size = value - value == 0 ? LARGEST : 0; }
+    if (size >= SMALLEST) {
+        var exponent = 0;
+        while (size >= 2) {
+            size = size / 2;
+            exponent += 1;
+        }
+        while (size < 1) {
+            size = size * 2;
+            exponent -= 1;
+        }
+        // Si redondea hasta 2, se suma al exponente: es lo correcto.
+        bits += (exponent + 127) * 8388608 + math.round((size - 1) * 8388608);
+    }
+    var out = [];
+    for (var i = 0; i < 4; i += 1) {
+        out.push(bits % 256);
+        bits = math.floor(bits / 256);
+    }
+    return out;
+}
+
+function read_float(bytes, i) {
+    var high = bytes[i + 3] * 256 + bytes[i + 2];
+    var exponent = math.floor(high / 128) % 256;
+    var part = (high % 128) * 65536 + bytes[i + 1] * 256 + bytes[i];
+    var value = exponent == 0 ? part * math.pow(2, -149) : (1 + part / 8388608) * math.pow(2, exponent - 127);
+    return bytes[i + 3] >= 128 ? 0 - value : value;
+}
+
+function read_double(bytes, i) {
+    var exponent = (bytes[i + 7] % 128) * 16 + math.floor(bytes[i + 6] / 16);
+    var part = bytes[i + 6] % 16;
+    for (var k = 5; k >= 0; k -= 1) { part = part * 256 + bytes[i + k]; }
+    var value = exponent == 0 ? 0 : (1 + part / 4503599627370496) * math.pow(2, exponent - 1023);
+    return bytes[i + 7] >= 128 ? 0 - value : value;
+}
+
+// ------------------------------------------------------------ escribir protobuf
+
+function put_number(out, value) {
+    while (value >= 128) {
+        out.push(value % 128 + 128);
+        value = math.floor(value / 128);
+    }
+    out.push(value);
+}
+
+function put_int(out, field, value) {
+    put_number(out, field * 8);
+    put_number(out, value);
+}
+
+function put_bytes(out, field, bytes) {
+    put_number(out, field * 8 + 2);
+    put_number(out, bytes.length);
+    for (b in bytes) { out.push(b); }
+}
+
+function put_text(out, field, text) { put_bytes(out, field, text_bytes(text)); }
+
+// ------------------------------------------------------------------- guardar
+
+// Lo que se va escribiendo: el grafo, y cuántos nombres se han dado.
+var graph = [];
+var tensors = [];
+var constants = {};
+var names = 0;
+
+function new_name() {
+    names += 1;
+    return "v" + names;
+}
+
+// Una operación; da el nombre de su resultado.
+function put_node(op, inputs, attributes, output) {
+    var node = [];
+    for (input in inputs) { put_text(node, 1, input); }
+    put_text(node, 2, output);
+    put_text(node, 3, op + "_" + output);
+    put_text(node, 4, op);
+    for (name in attributes) {
+        var one = [];
+        put_text(one, 1, name);
+        put_int(one, 3, attributes[name]);
+        put_int(one, 20, 2);
+        put_bytes(node, 5, one);
+    }
+    put_bytes(graph, 1, node);
+    return output;
+}
+
+function put_tensor(name, dims, values) {
+    var tensor = [];
+    var data = [];
+    for (size in dims) { put_int(tensor, 1, size); }
+    put_int(tensor, 2, 1);   // números de 32 bits
+    put_text(tensor, 8, name);
+    for (value in values) {
+        for (b in float_bytes(value)) { data.push(b); }
+    }
+    put_bytes(tensor, 9, data);
+    tensors.push(tensor);
+    return name;
+}
+
+// Una lista de posiciones (enteros de 64 bits).
+function put_places(list) {
+    var tensor = [];
+    var data = [];
+    var name = new_name();
+    put_int(tensor, 1, list.length);
+    put_int(tensor, 2, 7);
+    for (n in list) { put_number(data, n); }
+    put_bytes(tensor, 7, data);
+    put_text(tensor, 8, name);
+    tensors.push(tensor);
+    return name;
+}
+
+function uses_sum(tree) { return tree.op == "sum" || tree.op == "cell" || tree.args.some(uses_sum); }
+
+var columns = [];    // en un bloque, el nombre de lo que hay en cada casilla
+
+// El código de una neurona como operaciones sobre `sum` (el nombre de una
+// columna por neurona). Da el nombre del resultado.
+function put_formula(tree, sum) {
+    if (tree.op == "sum") { return sum; }
+    if (tree.op == "cell") { return columns[tree.index]; }
+    if (tree.op == "number") {
+        var key = "n" + tree.value;
+        if (constants[key] == null) { constants[key] = put_tensor(new_name(), [], [tree.value]); }
+        return constants[key];
+    }
+    var inputs = tree.args.map(one => put_formula(one, sum));
+    if (tree.op == "!=") { return put_node("Not", [put_node("Equal", inputs, {}, new_name())], {}, new_name()); }
+    return put_node(OPERATORS[tree.op], inputs, {}, new_name());
+}
+
+function put_code(code, sum) {
+    for (op in ACTIVATIONS) {
+        if ((neural.PRESETS[ACTIVATIONS[op]] ?? ACTIVATIONS[op]) == code) { return put_node(op, [sum], {}, new_name()); }
+    }
+    var tree = formula.parse(code).tree;
+    // Sin `sum` sería un número suelto: se le da la forma de la columna.
+    if (!uses_sum(tree)) {
+        tree = {op: "+", args: [{op: "*", args: [{op: "sum", args: []}, {op: "number", value: 0, args: []}]}, tree]};
+    }
+    return put_formula(tree, sum);
+}
+
+// Las neuronas de una capa, juntas por su código: cada grupo se aparta, se
+// calcula y al final vuelven a su orden.
+function put_layer_code(codes_of, sum) {
+    var different = codes_of.filter((code, i) => codes_of.indexOf(code) == i);
+    if (different.length == 1) { return put_code(different[0], sum); }
+    var parts = [];
+    var order = [];
+    for (code in different) {
+        var places = [];
+        codes_of.forEach((one, i) => { if (one == code) { places.push(i); } });
+        for (n in places) { order.push(n); }
+        parts.push(put_code(code, put_node("Gather", [sum, put_places(places)], {axis: 1}, new_name())));
+    }
+    var joined = put_node("Concat", parts, {axis: 1}, new_name());
+    return put_node("Gather", [joined, put_places(codes_of.map((one, i) => order.indexOf(i)))], {axis: 1}, new_name());
+}
+
+function mark_cells(tree, used) {
+    if (tree.op == "cell") { used["c" + tree.index] = true; }
+    for (one in tree.args) { mark_cells(one, used); }
+}
+
+// Un bloque: cada entrada que usa es una columna, y cada línea, otra.
+function put_block(code, inputs, outputs, last) {
+    var block = formula.parse_block(code, inputs, outputs);
+    var used = {};
+    for (step in block.steps) { mark_cells(step.tree, used); }
+    var first = put_node("Gather", [last, put_places([0])], {axis: 1}, new_name());
+    var zero = put_formula({op: "*", args: [{op: "sum", args: []}, {op: "number", value: 0, args: []}]}, first);
+    columns = [];
+    for (var i = 0; i < block.count; i += 1) {
+        columns.push(i == 0 ? first : i < inputs && used["c" + i] == true ? put_node("Gather", [last, put_places([i])], {axis: 1}, new_name()) : zero);
+    }
+    for (step in block.steps) {
+        var made = put_formula(step.tree, first);
+        // Un número suelto necesita la forma de una columna.
+        columns[step.slot] = uses_sum(step.tree) ? made : put_node("Add", [zero, made], {}, new_name());
+    }
+    return put_node("Concat", columns.slice(inputs, inputs + outputs), {axis: 1}, new_name());
+}
+
+// Una entrada o salida del grafo: una tabla de `size` columnas.
+function describe(name, size) {
+    var rows = [];
+    var columns = [];
+    var shape = [];
+    var table = [];
+    var kind = [];
+    var out = [];
+    put_text(rows, 2, "batch");
+    put_int(columns, 1, size);
+    put_bytes(shape, 1, rows);
+    put_bytes(shape, 1, columns);
+    put_int(table, 1, 1);
+    put_bytes(table, 2, shape);
+    put_bytes(kind, 1, table);
+    put_text(out, 1, name);
+    put_bytes(out, 2, kind);
+    return out;
+}
+
+// Los bytes del archivo .onnx de una red.
+function encode(net) {
+    graph = [];
+    tensors = [];
+    constants = {};
+    names = 0;
+    var last = "input";
+    var at = 0;
+    for (var layer = 1; layer < net.sizes.length; layer += 1) {
+        var inside = net.sizes[layer - 1];
+        var count = net.sizes[layer];
+        if (neural.is_block(net, layer)) {
+            last = put_block(net.code[layer], inside, count, last);
+            continue;
+        }
+        var weights = [];
+        var bias = [];
+        for (var n = 0; n < count; n += 1) {
+            bias.push(net.weights[at]);
+            for (var k = 1; k <= inside; k += 1) { weights.push(net.weights[at + k]); }
+            at += inside + 1;
+        }
+        var inputs = [last, put_tensor("weights" + layer, [count, inside], weights), put_tensor("bias" + layer, [count], bias)];
+        last = put_layer_code(net.code[layer], put_node("Gemm", inputs, {transB: 1}, "sum" + layer));
+    }
+    put_node("Identity", [last], {}, "output");
+    put_text(graph, 2, "network");
+    for (tensor in tensors) { put_bytes(graph, 5, tensor); }
+    put_bytes(graph, 11, describe("input", net.sizes[0]));
+    put_bytes(graph, 12, describe("output", net.sizes[net.sizes.length - 1]));
+
+    var version = [];
+    put_text(version, 1, "");
+    put_int(version, 2, 13);
+    var about = [];
+    put_text(about, 1, "kintsugi.network");
+    put_text(about, 2, to_json({version: 1, sizes: net.sizes, code: net.code.slice(1), inputs: net.inputs, outputs: net.outputs}));
+    var out = [];
+    put_int(out, 1, 7);
+    put_text(out, 2, "Kintsugi");
+    put_bytes(out, 7, graph);
+    put_bytes(out, 8, version);
+    put_bytes(out, 14, about);
+    return out;
+}
+
+function save(net, path) {
+    problem = null;
+    if (fs.write_bytes(path, encode(net))) { return true; }
+    fail("could not write " + path);
+    return false;
+}
+
+// --------------------------------------------------------------- leer protobuf
+
+// Los campos de un trozo: {field, value}, o {field, from, to} si es un
+// trozo. Un archivo cortado o que no es protobuf deja `problem`.
+function read_fields(bytes, from, to) {
+    var out = [];
+    var i = from;
+    while (i < to && problem == null) {
+        var key = read_number(bytes, i, to);
+        i = next;
+        var field = math.floor(key / 8);
+        var kind = key % 8;
+        if (kind == 0) {
+            out.push({field, value: read_number(bytes, i, to)});
+            i = next;
+        } else if (kind == 2) {
+            var size = read_number(bytes, i, to);
+            if (next + size > to || size < 0) { return broken(); }
+            out.push({field, from: next, to: next + size});
+            i = next + size;
+        } else if (kind == 1 || kind == 5) {
+            var width = kind == 1 ? 8 : 4;
+            if (i + width > to) { return broken(); }
+            out.push({field, from: i, to: i + width});
+            i += width;
+        } else {
+            return broken();
+        }
+    }
+    return problem == null ? out : [];
+}
+
+function broken() {
+    fail("it is not an ONNX file, or it is damaged");
+    return [];
+}
+
+var next = 0;        // dónde acabó read_number
+
+function read_number(bytes, i, to) {
+    var value = 0;
+    var rest = 0;    // para los negativos: 10 bytes en complemento a dos
+    var scale = 1;
+    var start = i;
+    while (i < to && i < start + 10) {
+        var b = bytes[i];
+        i += 1;
+        value += b % 128 * scale;
+        if (i - start < 10) { rest += (127 - b % 128) * scale; }
+        scale *= 128;
+        if (b < 128) {
+            next = i;
+            return i - start == 10 ? 0 - rest - 1 : value;
+        }
+    }
+    broken();
+    next = to;
+    return 0;
+}
+
+function field_of(fields, field) { return fields.find(one => one.field == field); }
+
+function text_of(bytes, fields, field) {
+    var one = field_of(fields, field);
+    return one == null || one.from == null ? "" : read_text(bytes, one.from, one.to);
+}
+
+// Una lista de enteros: seguidos en un trozo o uno por campo.
+function numbers_of(bytes, fields, field) {
+    var out = [];
+    for (one in fields) {
+        if (one.field != field) { continue; }
+        if (one.from == null) {
+            out.push(one.value);
+            continue;
+        }
+        var i = one.from;
+        while (i < one.to && problem == null) {
+            out.push(read_number(bytes, i, one.to));
+            i = next;
+        }
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------------- abrir
+
+// {dims, values} de una tabla de números.
+function read_tensor(bytes, fields) {
+    var name = text_of(bytes, fields, 8);
+    var dims = numbers_of(bytes, fields, 1);
+    var kind = (field_of(fields, 2) ?? {value: 0}).value;
+    if (kind != 1 && kind != 11) { return {name, dims, values: null}; }
+    if (field_of(fields, 14) != null) {
+        fail("its weights are in another file");
+        return {name, dims, values: null};
+    }
+    var width = kind == 1 ? 4 : 8;
+    var values = [];
+    for (one in fields) {
+        if (one.field != 9 && one.field != (kind == 1 ? 4 : 10)) { continue; }
+        for (var i = one.from ?? 0; i + width <= (one.to ?? 0); i += width) {
+            values.push(width == 4 ? read_float(bytes, i) : read_double(bytes, i));
+        }
+    }
+    var expected = dims.reduce((a, b) => a * b, 1);
+    if (values.length != expected) { fail("the weights \"" + name + "\" are not complete"); }
+    return {name, dims, values};
+}
+
+function read_node(bytes, fields) {
+    var attributes = {};
+    for (one in fields) {
+        if (one.field != 5 || one.from == null) { continue; }
+        var parts = read_fields(bytes, one.from, one.to);
+        var float = field_of(parts, 2);
+        var whole = field_of(parts, 3);
+        attributes[text_of(bytes, parts, 1)] = whole != null ? whole.value : float != null && float.from != null ? read_float(bytes, float.from) : 0;
+    }
+    return {
+        op: text_of(bytes, fields, 4), attributes,
+        inputs: fields.filter(one => one.field == 1 && one.from != null).map(one => read_text(bytes, one.from, one.to)),
+        output: text_of(bytes, fields, 2)
+    };
+}
+
+// Los pesos de una tabla como los guarda una red: por neurona, uno por entrada.
+function new_layer(table, by_neuron, scale) {
+    if (table == null || table.values == null || table.dims.length != 2) { return fail("a layer has no weights"); }
+    var count = table.dims[by_neuron ? 0 : 1];
+    var inside = table.dims[by_neuron ? 1 : 0];
+    var weights = [];
+    for (var n = 0; n < count; n += 1) {
+        for (var k = 0; k < inside; k += 1) {
+            weights.push(table.values[by_neuron ? n * inside + k : k * count + n] * scale);
+        }
+    }
+    return {count, inside, weights, bias: null, code: null};
+}
+
+function set_bias(layer, table, scale) {
+    if (table.values == null || (table.values.length != layer.count && table.values.length != 1)) { return fail("a bias does not fit its layer"); }
+    layer.bias = [];
+    for (var n = 0; n < layer.count; n += 1) { layer.bias.push(table.values[table.values.length == 1 ? 0 : n] * scale); }
+}
+
+// Las capas de un grafo, siguiendo sus operaciones una detrás de otra.
+// `ours`: lo guardó Kintsugi, y lo que no es un Gemm lo dice su código.
+function read_layers(nodes, tables, ours) {
+    var layers = [];
+    var last = null;     // el nombre del resultado anterior
+    for (node in nodes) {
+        if (ours && node.op != "Gemm") { continue; }
+        var layer = layers.length > 0 ? layers[layers.length - 1] : null;
+        if (!ours && last != null && !node.inputs.includes(last)) { return fail("only networks of one layer after another can be opened"); }
+        var other = tables[node.inputs.find(one => tables[one] != null) ?? ""];
+        var a = node.attributes;
+        if (node.op == "Gemm") {
+            if (a.transA == 1) { return fail("Gemm with transA is not supported"); }
+            var made = new_layer(tables[node.inputs[1] ?? ""], a.transB == 1, a.alpha ?? 1);
+            if (made == null) { return null; }
+            layers.push(made);
+            var bias = tables[node.inputs[2] ?? ""];
+            if (bias != null) { set_bias(made, bias, a.beta ?? 1); }
+        } else if (node.op == "MatMul") {
+            var made = new_layer(tables[node.inputs[1] ?? ""], false, 1);
+            if (made == null) { return null; }
+            layers.push(made);
+        } else if (node.op == "Add" && other != null && layer != null && layer.bias == null && layer.code == null) {
+            set_bias(layer, other, 1);
+        } else if (["Identity", "Flatten", "Dropout"].includes(node.op)) {
+            // no cambian los números
+        } else if (layer != null && layer.code == null && ACTIVATIONS[node.op] != null) {
+            layer.code = ACTIVATIONS[node.op];
+        } else if (layer != null && layer.code == null && node.op == "LeakyRelu") {
+            layer.code = "sum > 0 ? sum : sum * " + (a.alpha ?? 0.01);
+        } else {
+            return fail("the operation " + node.op + " is not supported here");
+        }
+        last = node.output;
+        if (problem != null) { return null; }
+    }
+    return layers;
+}
+
+// La red de los bytes de un archivo .onnx, o null (y error() dice por qué).
+function decode(bytes) {
+    problem = null;
+    var model = read_fields(bytes, 0, bytes.length);
+    var inside = field_of(model, 7);
+    if (problem != null || inside == null || inside.from == null) {
+        broken();
+        return null;
+    }
+    var about = null;
+    for (one in model) {
+        if (one.field != 14 || one.from == null) { continue; }
+        var entry = read_fields(bytes, one.from, one.to);
+        if (text_of(bytes, entry, 1) == "kintsugi.network") { about = from_json(text_of(bytes, entry, 2)); }
+    }
+    if (type(about) != "object" || type(about.code) != "array") { about = null; }
+
+    var nodes = [];
+    var tables = {};
+    for (one in read_fields(bytes, inside.from, inside.to)) {
+        if (one.from == null || (one.field != 1 && one.field != 5)) { continue; }
+        var fields = read_fields(bytes, one.from, one.to);
+        if (one.field == 1) {
+            nodes.push(read_node(bytes, fields));
+        } else {
+            var table = read_tensor(bytes, fields);
+            tables[table.name] = table;
+        }
+        if (problem != null) { return null; }
+    }
+    var layers = read_layers(nodes, tables, about != null);
+    if (layers == null || problem != null) { return null; }
+
+    // Con bloques, las capas del grafo no son todas: el orden y las medidas los dice `about`.
+    var sizes = [];
+    var code = [[]];
+    var at = 0;          // la siguiente capa con pesos
+    if (about != null && about.code.some(one => type(one) == "string")) {
+        if (type(about.sizes) != "array" || about.sizes.length != about.code.length + 1) { return fail("its blocks are not complete"); }
+        sizes = about.sizes;
+        for (var i = 0; i < about.code.length; i += 1) {
+            code.push(about.code[i]);
+            if (type(about.code[i]) == "string") { continue; }
+            if (at >= layers.length || layers[at].count != sizes[i + 1] || layers[at].inside != sizes[i]) { return fail("its layers do not fit together"); }
+            at += 1;
+        }
+        if (at != layers.length) { return fail("its layers do not fit together"); }
+    } else {
+        if (layers.length == 0) { return fail("it has no layers of neurons"); }
+        for (var i = 1; i < layers.length; i += 1) {
+            if (layers[i].inside != layers[i - 1].count) { return fail("its layers do not fit together"); }
+        }
+        sizes = [layers[0].inside, ...layers.map(one => one.count)];
+        layers.forEach((layer, i) => {
+            code.push(about != null ? about.code[i] : layer.weights.slice(0, layer.count).map(one => layer.code ?? "linear"));
+        });
+    }
+    var weights = [];
+    for (layer in layers) {
+        for (var n = 0; n < layer.count; n += 1) {
+            weights.push(layer.bias == null ? 0 : layer.bias[n]);
+            for (var k = 0; k < layer.inside; k += 1) { weights.push(layer.weights[n * layer.inside + k]); }
+        }
+    }
+    // El código viene de fuera: unpack solo admite fórmulas.
+    var made = neural.unpack({sizes, weights, code, inputs: about?.inputs, outputs: about?.outputs});
+    return made.error != null ? fail(made.error) : made.net;
+}
+
+function load(path) {
+    problem = null;
+    var bytes = fs.read_bytes(path);
+    if (bytes == null) { return fail("could not read " + path); }
+    return decode(bytes);
+}

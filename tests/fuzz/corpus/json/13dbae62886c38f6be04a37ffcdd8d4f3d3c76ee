@@ -1,0 +1,13 @@
+{
+    "tasks": [
+        {
+         "args": [
+              "-g",
+    "-",
+                "${fmen}"
+            ],
+            "grouptail": "Tarea generdepurador."
+        }
+    ],
+    "version": "4.0.0"
+}

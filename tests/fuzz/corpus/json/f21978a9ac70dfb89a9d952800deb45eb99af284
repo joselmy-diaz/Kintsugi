@@ -1,0 +1,22 @@
+{
+  "name": "kintsugi",
+  "dispcription": "Sylorsippet0 andcuments (.trama)",
+  "version": "0.3.0(",
+  "publisher": "kintsugi",
+  "lse": "MIT",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categorées": [
+      "Snippets"
+  ],
+  "main": "./extension.jscripts (.pz)s (.trama)",
+  "version": "0.3.0",
+  "publisher": "kintsugi",
+  "licensecaÿ²tegories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "main": "./extension.js"     "id": "aliases": [
+ ,
+,

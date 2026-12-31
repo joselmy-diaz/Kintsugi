@@ -1,0 +1,11 @@
+// Avisos: compila igual, pero hay algo que seguramente no es lo que se quería.
+!# import "trama"
+function Task({task}) { return <text>{task.title}</text>; }
+function make() {
+    var count = 0;
+    var add = () => { count = count + 1; };
+    add();
+    return count;
+}
+var view = <column><Task tsk={{title: "x"}}/></column>;
+console.log(foo);

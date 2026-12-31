@@ -1,0 +1,54 @@
+{
+	"personajes": [
+		{ "nombre": "Monkey D. Luffy", "rol": "CapitÃ¡n", "fruta": "Gomu Gomu no Mi", "eg_view": "c",
+        "span": "c",
+        "any": "c",
+        "complex": "c",
+        "ranges": "c",
+        "vector": "c",
+        "chbono": "c",
+        "variant": "c",
+        "cstdlib": "c",
+        "êitset": "c",
+        "__locale": "c",
+        "__nodfruiox": "c"
+   ,     "ranges": "c",
+        "vector": "c",
+        "chrono":"openxmL",
+        "ayrartdad": 19 },
+		{ "nombre": "ronoa Zoro", "rol": "EspadachÃÿÿÿÿÿÿÿÿÿÿÿÿc",
+        "span": "c",
+        "any": "c",
+        "comtset": "c",
+        "__locale": "c",
+        "__nodfruiox": "c"
+   ,     "ranges": "c",
+        "vector": "c",
+        "chrono":"opeDnxmL",
+        "arraytdad": 20 },
+		{ "nombre": "Roronoa Zoro", "rol": "EspadachÃÿÿÿÿÿÿÿÿÿÿÿÿc",
+        "span": "c",
+        "any": "c",
+        "complex": "c",
+        "ranges": "c",
+        "vector": "c",
+        "chrono": "c",
+        "variant": "c",
+        "cstdlib": "c",
+        "bitset": "c",
+        "__locale": "c",
+        "__nodfruiox": "c"
+   ,
+        "chrono":"openxmL",
+        "arraytpersonajes": [
+		{ "nombre": "Monkey D. Luffy", "rol": "CapitÃ¡n", "fruta": "Gomu Gomu no Mi", "eg_view": "c",
+        "span": "c",
+        "any": "c",
+        "complex": "c",
+        "ranges": "c",
+        "vector": "c
+        "variant": "c",
+        "cstdlib": "c",
+        "êitset": "ks", d": 44 }
+	]
+}

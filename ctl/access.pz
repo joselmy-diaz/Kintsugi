@@ -1,0 +1,290 @@
+// kintsugictl access: qué puede cada equipo que entra por la pasarela. Cada uno tiene su
+// lista de permisos y puede estar en grupos, que tienen la suya. Un programa aparte, que
+// solo se carga al pedir la orden (ctl.access).
+//
+// Lo cambia kintsugi-installer con root (access.json) y vale al momento, también en las
+// conexiones abiertas. Se entra emparejando (kintsugictl remote pair).
+!# import "admin"
+!# import "fs"
+!# import "./messages.pz" in msg
+
+function usage() {
+    console.log("Usage: kintsugictl access ORDER: what each computer paired with this one can do\n\n" +
+        "  list [--json]                              computers and groups\n" +
+        "  allow NAME \"PERMISSION SCOPE\"...           add to its list\n" +
+        "  revoke NAME \"PERMISSION SCOPE\"...          take from its list\n" +
+        "  disable NAME | enable NAME                 turn its access off or on\n" +
+        "  join NAME GROUP | leave NAME GROUP\n" +
+        "  group GROUP --allow \"PERMISSION SCOPE\"...  create a group or replace its list\n" +
+        "  group GROUP --remove\n" +
+        "  share FOLDER [--write] [--hidden]          let modules see (or change) a folder\n" +
+        "  unshare FOLDER\n" +
+        "  admin on | admin off                       let who has the permission admin change all this\n" +
+        "                                             from another computer\n" +
+        "  name [NAME | --auto]                       how this computer is called for the others; --auto: its host name\n" +
+        "  screen on | screen off                     let modules show an app on the screen of this computer,\n" +
+        "                                             when it has no desktop\n" +
+        "  terminal on [--user USER] | terminal off   let who has the permission terminal.open open a terminal\n" +
+        "                                             of this computer, as USER (you, if not said)\n" +
+        "  log [-n N] [--json]                        what was changed or denied\n\n" +
+        "A shared folder is seen only by who has shares.read (or shares.write) on it.\n" +
+        "A computer can do what its list says and what its groups say. Changes work at once, also in\n" +
+        "open connections. Add --yes not to be asked. New computers: kintsugictl remote pair NAME");
+}
+
+function day(t) {
+    var d = date(t);
+    return d.year + "-" + (d.month < 10 ? "0" : "") + d.month + "-" + (d.day < 10 ? "0" : "") + d.day;
+}
+function text_of(p) { return p.permission + (p.scope ? " " + p.scope : ""); }
+function line(p) {
+    var info = admin.permission(p.permission, p.scope, true);
+    console.log("     " + msg.paint("·", "90") + " " + (info.ok ? info.description : p.permission) + (p.scope ? "  " + p.scope : ""));
+}
+function same(a, b) { return a.permission == b.permission && a.scope == b.scope; }
+function flat(list) { return list.map(p => [p.permission, p.scope ? p.scope : "-"]).flat(); }
+
+// ["state.read home.*", ...] como permisos, o null (ya se dijo qué está mal).
+function parse(texts) {
+    var list = [];
+    for (t in texts) {
+        var parts = t.trim().split(" ");
+        var scope = parts.slice(1).join(" ").trim();
+        var check = admin.permission(parts[0], scope, true);
+        if (!check.ok) { msg.error(check.error); return null; }
+        var p = {permission: check.permission, scope: scope};
+        if (!list.some(q => same(q, p))) { list.push(p); }
+    }
+    return list;
+}
+
+function confirm(question, yes) {
+    if (yes) { return true; }
+    if (!console.tty("stdin")) { msg.error("No terminal to confirm: use --yes"); return false; }
+    console.write("   " + question + " [y/N] ");
+    return (console.input() ?? "").trim().toLowerCase().startsWith("y");
+}
+
+function change(order, what) {
+    admin.agent(true);
+    var r = admin.installer(order, {output: true});
+    admin.agent(false);
+    if (r != null && r.code == 0) { msg.ok(what); return 0; }
+    if (r != null && !r.test && (r.code == 126 || r.code == 127)) { msg.error("Authorization was not granted: nothing was changed"); }
+    else { msg.error("Nothing was changed"); }
+    return 1;
+}
+
+function list(json) {
+    var access = admin.access();
+    if (access == null) { return 1; }
+    var computers = admin.remote_tokens();
+    var r = admin.request("people", {timeout: 5});
+    var here = r != null && r.ok ? r.people : [];
+    // Los que entraron con el código que pidieron: su token no lleva su nombre.
+    var labels = r != null && r.ok ? admin.request("pair-names")?.names ?? {} : {};
+    if (json) {
+        console.log(to_json({serial: access.serial, shares: access.shares, groups: access.groups, people: computers.map(c => ({name: c.name, label: labels[c.name],
+            enabled: c.enabled, groups: c.groups, own: c.own, permissions: c.permissions, expires: c.expires,
+            connected: here.some(h => h.name == c.name)}))}));
+        return 0;
+    }
+    if (computers.length == 0) { console.log(msg.paint("No computers. Add one with: kintsugictl remote pair NAME --allow \"modules.use MODULE\"", "90")); }
+    for (c in computers) {
+        var state = !c.enabled ? msg.paint("off", "31") : c.expires <= time() ? msg.paint("expired " + day(c.expires), "31")
+            : here.some(h => h.name == c.name) ? msg.paint("connected", "32") : msg.paint("until " + day(c.expires), "90");
+        console.log(msg.paint(c.name, "1") + (labels[c.name] != null ? " (" + labels[c.name] + ")" : "") + "  " + state + (c.groups.length ? "  in " + c.groups.join(", ") : ""));
+        for (p in c.own) { line(p); }
+    }
+    for (g in access.groups) {
+        console.log(msg.paint("group " + g.name, "1"));
+        for (p in g.permissions) { line(p); }
+    }
+    for (s in access.shares) { console.log(msg.paint("folder " + s.folder, "1") + "  " + (s.write ? "can be changed" : "only to look") + (s.hidden ? ", with hidden files" : "")); }
+    return 0;
+}
+
+function log(n, json) {
+    var r = admin.request("audit " + n);
+    if (r == null || !r.ok) { msg.error(r != null && r.error ? r.error : "the daemon could not do it"); return r != null && r.unavailable ? 2 : 1; }
+    if (json) { console.log(to_json(r.entries)); return 0; }
+    for (e in r.entries) {
+        console.log(msg.paint(e.time, "90") + " " + (e.done ? msg.paint("✔", "32") : msg.paint("✖", "31")) + " " + e.who +
+            (e.through ? " through " + e.through : "") + ": " + e.action + (e.target ? " " + e.target : "") + (e.why ? " (" + e.why + ")" : ""));
+    }
+    return 0;
+}
+
+function set_group(name, words, yes, serial) {
+    if (words.length == 1 && words[0] == "--remove") {
+        if (!confirm("Remove the group \"" + name + "\"? Its computers lose what it gives.", yes)) { return 1; }
+        return change(["access-group-remove", serial, name], "Removed the group \"" + name + "\"");
+    }
+    var texts = [];
+    for (var i = 0; i < words.length; i += 2) {
+        if (words[i] != "--allow" || i + 1 >= words.length) { msg.error("usage: kintsugictl access group GROUP --allow \"PERMISSION SCOPE\"... | --remove"); return 1; }
+        texts.push(words[i + 1]);
+    }
+    if (texts.length == 0) { msg.error("a group needs at least one permission: --allow \"scripts.view\""); return 1; }
+    var wanted = parse(texts);
+    if (wanted == null) { return 1; }
+    console.log(msg.paint("Group \"" + name + "\"", "1"));
+    for (p in wanted) { line(p); }
+    if (!confirm("Give this to everyone in it?", yes)) { return 1; }
+    return change(["access-group", serial, name].concat(flat(wanted)), "Saved the group \"" + name + "\"");
+}
+
+function share(order, words, yes) {
+    var options = words.filter(w => w.startsWith("--")), folders = words.filter(w => !w.startsWith("--"));
+    if (folders.length != 1 || options.some(o => order == "unshare" || !["--write", "--hidden"].includes(o))) {
+        msg.error("usage: kintsugictl access " + (order == "share" ? "share FOLDER [--write] [--hidden]" : "unshare FOLDER"));
+        return 1;
+    }
+    var access = admin.access();
+    if (access == null) { return 1; }
+    var given = folders[0].startsWith("/") ? folders[0] : fs.cwd() + "/" + folders[0], folder = fs.real(given) ?? given;
+    if (order == "unshare") {
+        if (!confirm("Stop sharing " + folder + "?", yes)) { return 1; }
+        return change(["access-unshare", "" + access.serial, folder], folder + " is not shared any more");
+    }
+    if (!fs.is_dir(folder)) { msg.error("there is no folder " + folder); return 1; }
+    var write = options.includes("--write"), hidden = options.includes("--hidden");
+    console.log("   Kintsugi will be able to " + (write ? "see and change" : "see") + " what is in " + folder + (hidden ? ", also hidden files" : "") + ".");
+    console.log("   Only who has shares." + (write ? "write" : "read") + " on it can ask for it.");
+    if (!confirm("Share it?", yes)) { return 1; }
+    var code = change(["access-share", "" + access.serial, folder, write ? "write" : "read", hidden ? "hidden" : "visible"], folder + " is shared");
+    if (code == 0 && write && !access.shares.some(s => s.folder == folder && s.write)) {
+        console.log("   To let it be changed, restart the daemon (its folders are fixed when it starts).");
+    }
+    return code;
+}
+
+// Solo se enciende aquí. Encenderlo vale desde que el demonio arranca otra vez: es él quien deja, antes de
+// bajar de usuario, el proceso que hace los cambios. Apagarlo vale al momento.
+function remote_admin(words, yes) {
+    if (words.length != 1 || !["on", "off"].includes(words[0])) { msg.error("usage: kintsugictl access admin on | off"); return 1; }
+    var access = admin.access(), on = words[0] == "on";
+    if (access == null) { return 1; }
+    if (on) {
+        console.log("   A computer with the permission admin will be able to change, from there and without your password,");
+        console.log("   what the other computers and the scripts can do, and to remove them. Now they are: " +
+            (admin.remote_tokens().filter(t => t.permissions.some(p => p.permission == "admin")).map(t => t.name).join(", ") || "none") + ".");
+    }
+    if (!confirm(on ? "Allow it?" : "Stop allowing changes from other computers?", yes)) { return 1; }
+    var code = change(["access-admin", "" + access.serial, words[0]], on ? "Allowed: restart the daemon to start using it" : "Changes from other computers are off");
+    return code;
+}
+
+// Como remote_admin: el proceso que lanza las apps lo deja el demonio al arrancar.
+function screen_apps(words, yes) {
+    if (words.length != 1 || !["on", "off"].includes(words[0])) { msg.error("usage: kintsugictl access screen on | off"); return 1; }
+    var access = admin.access(), on = words[0] == "on";
+    if (access == null) { return 1; }
+    if (on) {
+        console.log("   A module with the permission screen.show, asked by a computer that has it too, will be able to open the");
+        console.log("   app that the permission names on this screen. Only installed apps: they run as kintsugi, not as you, with");
+        console.log("   the screen and the sound (the microphone too) and without the keyboard.");
+    }
+    if (!confirm(on ? "Allow it?" : "Stop showing apps on this screen?", yes)) { return 1; }
+    return change(["access-screen", "" + access.serial, words[0]], on ? "Allowed: restart the daemon to start using it" : "Apps on the screen are off");
+}
+
+// Cómo se llama este equipo en los demás: al buscarlo, al emparejar y al pedir un código.
+function own_name(words, yes) {
+    var access = admin.access();
+    if (access == null) { return 1; }
+    if (words.length == 0) { console.log(access.name + (access.name_chosen ? "" : "  " + msg.paint("(its host name)", "90"))); return 0; }
+    if (words.length != 1 || (words[0] != "--auto" && !admin.valid_name(words[0]))) {
+        msg.error("usage: kintsugictl access name [NAME | --auto] (lowercase letters, digits, '-' and '_')");
+        return 1;
+    }
+    var auto = words[0] == "--auto";
+    if (!confirm(auto ? "Use the host name of this computer?" : "Call this computer \"" + words[0] + "\"?", yes)) { return 1; }
+    return change(["access-name", "" + access.serial].concat(auto ? ["off"] : ["on", words[0]]), auto ? "This computer is called like its host" : "This computer is called " + words[0]);
+}
+
+// Como screen_apps. La cuenta se elige aquí, y es la misma para todos.
+function terminals(words, yes) {
+    var on = words[0] == "on", user = words.length == 3 && words[1] == "--user" ? words[2] : env("USER") ?? "";
+    if (!(on && (words.length == 1 || (words.length == 3 && words[1] == "--user"))) && !(words.length == 1 && words[0] == "off")) {
+        msg.error("usage: kintsugictl access terminal on [--user USER] | off");
+        return 1;
+    }
+    if (on && (user == "" || user == "root")) { msg.error("say of which user, not root: kintsugictl access terminal on --user USER"); return 1; }
+    var access = admin.access();
+    if (access == null) { return 1; }
+    if (on) {
+        console.log("   A computer with the permission terminal.open (or admin) will be able to use this one as " + user + ", from there and");
+        console.log("   without a password: its files, its programs and, if " + user + " can use sudo, everything else. Now they are: " +
+            (admin.remote_tokens().filter(t => t.permissions.some(p => ["admin", "terminal.open"].includes(p.permission))).map(t => t.name).join(", ") || "none") + ".");
+    }
+    if (!confirm(on ? "Allow it?" : "Stop opening terminals for other computers? The open ones close.", yes)) { return 1; }
+    return change(["access-terminal", "" + access.serial].concat(on ? ["on", user] : ["off"]), on ? "Allowed: restart the daemon to start using it" : "Terminals for other computers are off");
+}
+
+function main(argv) {
+    var order = argv.length > 0 ? argv[0] : null;
+    if (order == null || order == "-h" || order == "--help") { usage(); return order == null ? 1 : 0; }
+    var words = argv.slice(1);
+    if (order == "list" || order == "log") {
+        var n = "50", json = false;
+        for (var i = 0; i < words.length; i += 1) {
+            if (words[i] == "--json") { json = true; }
+            else if (order == "log" && words[i] == "-n" && i + 1 < words.length && number(words[i + 1]) > 0) { i += 1; n = words[i]; }
+            else { msg.error("access " + order + ": unknown option " + words[i]); return 1; }
+        }
+        return order == "list" ? list(json) : log(n, json);
+    }
+    if (order == "share" || order == "unshare") {
+        return share(order, words.filter(w => w != "--yes" && w != "-y"), words.some(w => w == "--yes" || w == "-y"));
+    }
+    if (order == "screen") { return screen_apps(words.filter(w => w != "--yes" && w != "-y"), words.some(w => w == "--yes" || w == "-y")); }
+    if (order == "name") { return own_name(words.filter(w => w != "--yes" && w != "-y"), words.some(w => w == "--yes" || w == "-y")); }
+    if (order == "terminal") { return terminals(words.filter(w => w != "--yes" && w != "-y"), words.some(w => w == "--yes" || w == "-y")); }
+    if (order == "admin") { return remote_admin(words.filter(w => w != "--yes" && w != "-y"), words.some(w => w == "--yes" || w == "-y")); }
+    if (!["allow", "revoke", "disable", "enable", "join", "leave", "group"].includes(order)) {
+        msg.error("access: unknown order \"" + order + "\"");
+        usage();
+        return 1;
+    }
+    var yes = words.some(w => w == "--yes" || w == "-y");
+    words = words.filter(w => w != "--yes" && w != "-y");
+    var name = words.length > 0 ? words[0] : "";
+    words = words.slice(1);
+    if (!admin.valid_name(name)) { msg.error("usage: kintsugictl access " + order + " NAME ... (kintsugictl access --help)"); return 1; }
+    var access = admin.access();
+    if (access == null) { return 1; }
+    var serial = "" + access.serial;
+    if (order == "group") { return set_group(name, words, yes, serial); }
+    var c = admin.remote_tokens().find(t => t.name == name);
+    if (c == null) { msg.error("there is no computer called \"" + name + "\" (kintsugictl access list)"); return 1; }
+    if (order == "disable" || order == "enable") {
+        if (words.length > 0) { msg.error("access " + order + ": unknown option " + words[0]); return 1; }
+        if (!confirm(order == "disable" ? "Turn off the access of \"" + name + "\"? Its connections close." : "Turn on the access of \"" + name + "\"?", yes)) { return 1; }
+        return change(["access-" + order, serial, name], "The access of \"" + name + "\" is " + (order == "disable" ? "off" : "on"));
+    }
+    if (order == "join" || order == "leave") {
+        if (words.length != 1) { msg.error("usage: kintsugictl access " + order + " NAME GROUP"); return 1; }
+        var g = words[0];
+        if (order == "leave" && !c.groups.includes(g)) { msg.error("\"" + name + "\" is not in \"" + g + "\""); return 1; }
+        var group = access.groups.find(x => x.name == g);
+        if (group == null) { msg.error("there is no group called \"" + g + "\""); return 1; }
+        for (p in group.permissions) { line(p); }
+        if (!confirm(order == "join" ? "Give this to \"" + name + "\"?" : "Take this from \"" + name + "\"?", yes)) { return 1; }
+        var groups = order == "join" ? c.groups.concat([g]) : c.groups.filter(x => x != g);
+        return change(["access-groups", serial, name].concat(groups), "\"" + name + "\" is " + (order == "join" ? "in" : "out of") + " \"" + g + "\"");
+    }
+    var asked = parse(words);
+    if (asked == null) { return 1; }
+    if (asked.length == 0) { msg.error("usage: kintsugictl access " + order + " NAME \"PERMISSION SCOPE\"..."); return 1; }
+    var missing = order == "revoke" ? asked.find(p => !c.own.some(q => same(p, q))) : null;
+    if (missing != null) { msg.error("\"" + text_of(missing) + "\" is not in the list of \"" + name + "\" (it may come from a group)"); return 1; }
+    for (p in asked) { line(p); }
+    if (!confirm(order == "allow" ? "Give this to \"" + name + "\"?" : "Take this from \"" + name + "\"?", yes)) { return 1; }
+    var left = c.own.filter(q => !asked.some(p => same(p, q)));
+    if (order == "allow") { left = left.concat(asked); }
+    return change(["access-permissions", serial, name].concat(flat(left)), "Changed what \"" + name + "\" can do");
+}
+
+var result = main(args());
+if (result != 0) { exit(result); }

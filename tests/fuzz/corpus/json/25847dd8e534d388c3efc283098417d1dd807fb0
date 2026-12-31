@@ -1,0 +1,39 @@
+{
+  "brackets": [
+    [
+      "<",
+      ">"
+    ],
+    [
+      "{",
+      "}"
+    ]
+  ],
+  "autoClosingPairs": [
+    {
+      "open": "\"",
+      "close": "\"",
+      "notIn": [
+  "string"
+      ]
+    },
+    {
+      "open": "{",
+      "close": "}"
+    }
+  ],
+  "surroundingPairs": [
+    [
+    "\"",
+      "\""
+    ],
+    [
+      "<",
+      ">"
+    ]
+  ],
+  "indentationR": {
+    "increaseIndentPattern": "<(?!/)[A-Za-z][^>]*(?<!/)>\\s*$",
+    "decreaseIndentPattern": "^\\s*</"
+  }
+}

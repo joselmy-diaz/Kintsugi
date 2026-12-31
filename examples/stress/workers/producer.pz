@@ -1,0 +1,52 @@
+// Caso 4: manda MICRO mensajes pequeños en lotes de BATCH, BIG mensajes de
+// BIG_SIZE bytes y uno demasiado grande. Si la cola acepta menos de lo
+// enviado, espera (cada vez más, hasta 100 ms) y manda el resto.
+// Cabecera: ID, MICRO, BATCH, BIG, BIG_SIZE, RATE, START.
+var accepted = 0;
+var backoffs = 0;
+var errors = 0;
+var delay = 0.005;
+
+// Manda todo `batch`, esperando cuando la cola está llena.
+function send(batch) {
+    var off = 0;
+    while (off < batch.length) {
+        pace();
+        var n = queue.push(off == 0 ? batch : batch.slice(off));
+        if (n == null) {
+            errors += 1;
+            await wait(0.2);
+        } else {
+            off += n;
+            accepted += n;
+            if (off < batch.length) {
+                backoffs += 1;
+                await wait(delay);
+                delay = math.min(0.1, delay * 2);
+            } else {
+                delay = 0.005;
+            }
+        }
+    }
+}
+
+start_together();
+var t0 = now();
+var i = 0;
+while (i < MICRO) {
+    var batch = [];
+    for (var k = 0; k < BATCH && i < MICRO; k += 1) {
+        batch.push("p" + ID + "-" + i);
+        i += 1;
+    }
+    send(batch);
+}
+var blob = "B" + "x".repeat(BIG_SIZE - 1);
+for (var j = 0; j < BIG; j += 1) { send([blob]); }
+// Uno que pasa del límite de 64 KB por llamada: el demonio debe negarlo sin caerse.
+pace();
+var too_big = queue.push(["x".repeat(70000)]);
+pace();
+queue.done();
+report({accepted: accepted, backoffs: backoffs, errors: errors, too_big_refused: too_big == null ? 1 : 0,
+        seconds: now() - t0});

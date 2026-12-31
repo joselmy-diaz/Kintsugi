@@ -1,0 +1,9 @@
+// Llamar a null es un error aunque en su línea ya hubiera otro; llamar a un nombre que
+// no existe, uno solo (null_call.sh cuenta las líneas).
+var nothing = null;
+try { missing(); } catch (e) { } nothing();
+var a = missing; nothing();
+missing();
+missing(1, [2]);
+missing(...[1]);
+nothing.method();

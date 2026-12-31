@@ -1,0 +1,34 @@
+# Servicio de systemd para el demonio de Kintsugi.
+# kintsugid arranca como root, prepara sus carpetas y baja al usuario
+# @KINTSUGI_USER@ (los scripts nunca se ejecutan como root).
+# Diseño: docs/implementation/vm-demonio.md
+[Unit]
+Description=Kintsugi daemon (.pz scripts in the background)
+Requires=dbus.service
+After=dbus.service network.target
+
+[Service]
+Type=simple
+ExecStart=@CMAKE_INSTALL_PREFIX@/bin/kintsugid --user @KINTSUGI_USER@
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+# El demonio ya se limita solo (Landlock, src/demonio/confinar.c); esto añade
+# lo que solo puede hacer systemd. Las capacidades son las de preparar las
+# carpetas y bajar de usuario. Sin MemoryDenyWriteExecute: el JIT la necesita.
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_SETUID CAP_SETGID
+# No «full»: el ayudante de root cambia aquí las cuentas de Linux (/etc/passwd) y el certificado de la pasarela cuando
+# lo pide otro equipo (access admin on, users remote on). El demonio corre como @KINTSUGI_USER@ y no puede escribir en /etc.
+ProtectSystem=yes
+# Sin ProtectHome: una carpeta de una persona se puede compartir para cambiarla (access share).
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

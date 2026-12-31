@@ -1,0 +1,10 @@
+// Funciones globales del plugin main: type, env, args y exit.
+console.log("type:", type(null), type(false), type(3), type(2.5), type("x"));
+console.log("type:", type([1]), type({a: 1}), type(x => x), type(console.log), type(wait(0.01)));
+console.log("env:", type(env("PATH")), env("KINTSUGI_NO_SUCH_VARIABLE") == null);
+console.log("args:", args(), type(args()));
+
+// exit dentro de una función llamada desde map: no sigue nada más.
+function stop(x) { if (x == 2) { exit(0); } return x; }
+[1, 2, 3].map(x => { console.log("item", x); return stop(x); });
+console.log("not printed");

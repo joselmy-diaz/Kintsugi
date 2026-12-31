@@ -1,0 +1,3 @@
+// Importación circular (prueba de error): a -> b -> a
+!# import "./ciclo_b.pz"
+var a = 1;

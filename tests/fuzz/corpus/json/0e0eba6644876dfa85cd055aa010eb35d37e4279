@@ -1,0 +1,50 @@
+{
+	"personajes": [
+		{ "nombre": "Monkey D. Luffy", "rol": "CapitÃ¡n", "fruta": "Gomu Gomu no Mi", "eg_view": "c",
+        "span": "c",
+        "any": "c",
+        "complex": "c",
+        "ranges": "c",
+        "vector": "c",
+        "chrono": "c",
+        "variant": "c","cstdlib": "c",
+        "êitset": "c",
+        "__locale": "c",
+        "__nodfruiox": "c"
+   ,     "ranges": "c",
+        "vector": "c",
+        "chrono":"openxmL",
+        "arraytdad": 19 },
+		{ "nombre": "Roronoa Zoro", "rol": "EspadachÃÿÿÿÿÿÿÿÿÿÿÿÿc",
+        "span": "c",
+        "any": "c",
+        "complex": "c",
+        "ranges": "c",
+        "vector": "c",
+        "chrono": "c",
+        "variant": "c",
+        "cstdlib": "c",
+        "bitset": "c",
+        "__locale": "c",
+        "__nodfruiox": "c"
+   ,     "ranges": "c",
+        "vector": "c",
+        "chrono":"openxmL",
+        "arraame": "kintsugi",
+  "displayName": "Kintsugi",
+  "description": "Syntax colŠrs, completion, hovers, snippets and a daemon view for Kintsugi scripts (.pz) and Trama documents (.trama)",
+  "version": "0.3.0",
+  "pue": "Kintsugi",
+  "description": "Syntax colors, completion, hovers, snippets andama documents (.trama)",
+  "version": "0.3.0",
+  "publisher": "kintsugi",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programni mgLanguages",
+    "Snippets"
+  ],
+  "main": "./extension.js",
+  "activationEventl":igt

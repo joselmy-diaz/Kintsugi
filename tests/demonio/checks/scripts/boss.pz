@@ -1,0 +1,16 @@
+// Un módulo que gobierna a los demás scripts, con sus permisos.
+!# module
+!# export act, look
+!# permission scripts.view
+!# permission scripts.control "ticker"
+!# permission scripts.control "boss"
+!# permission scripts.control "rival"
+!# permission scripts.control "missing"
+!# permission scripts.control "plain_app"
+!# import "daemon"
+function act(order, name) {
+    return order == "start" ? daemon.start(name) : order == "stop" ? daemon.stop(name) : daemon.reload(name);
+}
+function look(what, name, lines) {
+    return what == "logs" ? daemon.logs(name, lines) : what == "permissions" ? daemon.permissions() : daemon.scripts();
+}

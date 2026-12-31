@@ -1,0 +1,27 @@
+# Servicio del sistema de dinit para el demonio de Kintsugi.
+#
+# kintsugid arranca como root, prepara sus carpetas (/var/lib/kintsugi,
+# /run/kintsugi, /var/log/kintsugi) y baja al usuario @KINTSUGI_USER@:
+# los scripts nunca se ejecutan como root.
+#
+#   sudo dinitctl enable kintsugi     # arrancar con el sistema
+#   sudo dinitctl start kintsugi
+#   dinitctl status kintsugi
+#   kintsugictl status                # scripts, errores, registro...
+#   sudo dinitctl stop kintsugi       # SIGTERM; 10 s antes de forzar
+#
+# Diseño: docs/implementation/vm-demonio.md
+
+type                   = process
+command                = @CMAKE_INSTALL_PREFIX@/bin/kintsugid --user @KINTSUGI_USER@
+# polkit se consulta por D-Bus del sistema
+depends-on             = dbus
+restart                = on-failure
+restart-delay          = 2
+restart-limit-count    = 3
+restart-limit-interval = 60
+stop-timeout           = 10
+# El demonio escribe su propio registro en /var/log/kintsugi/daemon.log;
+# aquí queda lo que salga antes de abrirlo.
+log-type               = buffer
+log-buffer-size        = 65536

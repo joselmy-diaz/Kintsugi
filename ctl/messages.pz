@@ -1,0 +1,13 @@
+// Mensajes de kintsugictl: colores solo en una terminal y sin NO_COLOR.
+!# export paint, paint_err, ok, error
+
+var no_color = env("NO_COLOR");
+var color_out = console.tty("stdout") && !no_color;
+var color_err = console.tty("stderr") && !no_color;
+
+// text con el color `code` de la terminal ("32" verde, "31" rojo...).
+function paint(text, code) { return color_out ? "\e[" + code + "m" + text + "\e[0m" : text; }
+function paint_err(text, code) { return color_err ? "\e[" + code + "m" + text + "\e[0m" : text; }
+
+function ok(text) { console.log(paint("✔", "32") + " " + text); }
+function error(text) { console.stderr(paint_err("✖", "31") + " " + text); }

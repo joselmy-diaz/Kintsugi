@@ -1,0 +1,11 @@
+// Caso 2, espera circular en el propio runtime: start() llama a ring_b,
+// que vuelve a llamar a ring_a mientras ring_a sigue ocupado esperando.
+// Cada módulo atiende de una en una, así que nadie avanza hasta que el
+// demonio corta la llamada por tiempo.
+!# module
+!# export ping, start
+!# connect "ring_b" in ring_b
+
+function ping() { return "a"; }
+
+function start() { return ring_b.back(); }

@@ -1,0 +1,3 @@
+// Una app sin permisos: se abre sin preguntar.
+!# app
+console.log("plain app");

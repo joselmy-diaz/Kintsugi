@@ -1,0 +1,5 @@
+!# export twice
+function twice(x) {
+    var y = x * 2;
+    return y;
+}

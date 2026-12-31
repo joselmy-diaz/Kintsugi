@@ -1,0 +1,11 @@
+// Caso 2c: pide a ring_a algo que necesita a ring_b, que necesita a ring_a.
+// Mide cuánto tarda el demonio en romper el círculo y si los dos módulos
+// siguen atendiendo después.
+var t0 = now();
+var r = ring_a.start();
+var t1 = now();
+var pa = ring_a.ping();
+var pb = ring_b.ping();
+var t2 = now();
+report({stuck: t1 - t0, answered: r == null ? 0 : 1, a: pa == "a" ? 1 : 0, b: pb == "b" ? 1 : 0,
+        recover: t2 - t1});

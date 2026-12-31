@@ -1,0 +1,4 @@
+console.log("->", "-", "*/");
+console.log(1);// nota "rara"
+var s = "a";/* c */console.log(s,"x<y");
+console.log(("+"));

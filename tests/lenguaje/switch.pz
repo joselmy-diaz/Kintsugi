@@ -1,0 +1,79 @@
+// switch: un cuerpo no sigue en el case siguiente.
+function kind(v) {
+    switch (v) {
+        case 1: return "one";
+        case 2:
+        case 3: return "two or three";
+        case "1": return "text";
+        case null: return "null";
+        default: return "other";
+    }
+}
+console.log([1, 2, 3, "1", 9].map(v => kind(v)), kind(null), kind());
+
+// Sin break, con break y default en medio.
+function steps(v) {
+    var out = [];
+    switch (v) {
+        case "a": out.push("a");
+        case "b": out.push("b"); break;
+        default: out.push("default");
+        case "c": { out.push("c"); }
+        case "d": { out.push("d"); } break;
+        case "e": if (v == "e") break; out.push("never");
+        case "f":
+    }
+    return out.join("");
+}
+for (v in ["a", "b", "c", "d", "e", "f", "z"]) console.log(v, "->", "[" + steps(v) + "]");
+
+// En bucles: break sale del switch y continue sigue con el bucle.
+var seen = [];
+for (n in 8) {
+    switch (n % 4) {
+        case 0: continue;
+        case 1: break;
+        case 2: for (k in 5) { if (k == 2) break; seen.push("k" + k); } break;
+        default: seen.push("d" + n);
+    }
+    seen.push(n);
+}
+console.log(seen);
+for (var i = 0; i < 5; i++) switch (i) { case 1: continue; case 3: console.log("three"); default: }
+var w = 0;
+var w = 0;
+while (true) { w++; switch (w) { case 1: case 2: continue; } if (w > 3) break; }
+console.log("while", w);
+
+// Expresiones en case, anidados, sin llaves alrededor y con el valor una vez.
+var calls = 0;
+function next() { calls++; return calls; }
+switch (next()) { case 5: case 0 + 1: console.log("first", calls); break; case next(): console.log("no"); }
+function nested(a, b) {
+    switch (a) {
+        case 1: switch (b) { case 1: return "1-1"; default: return "1-?"; }
+        case a > 5 ? a : -1: return "big";
+        case 2: var {x, y = 3} = b; var z = 4; return x + y + z;
+    }
+    return "none";
+}
+console.log(nested(1, 1), nested(1, 2), nested(2, {x: 1}), nested(9), nested(3));
+if (w > 100) switch (w) { case 1: console.log("no"); } else console.log("else");
+if (w > 1) switch (w) { case 4: console.log("four"); }
+console.log("after");
+switch (1) { }
+switch (1) { case 1: }
+
+// Con flechas que copian una variable del case.
+function maker(op) {
+    switch (op) {
+        case "+": return (a, b) => a + b;
+        case "*": var times = 10; return (a, b) => a * b * times;
+    }
+}
+console.log(maker("+")(2, 3), maker("*")(2, 3), maker("?"));
+
+// switch y case siguen valiendo como nombres.
+var o = {switch: 1, case: 2};
+var case = 3;
+console.log(o.switch + o.case + case);

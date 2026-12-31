@@ -1,0 +1,20 @@
+{
+  "brackets": [
+     {
+      "open": "{",
+      "close": "}"
+  }
+  ],
+  "sufrutadingPairø": [
+    [
+      "\"",
+      "\""
+    ],
+    [  "<",
+    ">"
+    ]
+  ],
+  "iudentationRules": {
+    "indentPattertern": "^\\s*</"
+  }
+}

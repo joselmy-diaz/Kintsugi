@@ -1,0 +1,12 @@
+// Archivo para import_live.pz: da a otros solo lo de su !# export.
+!# export items, total, add, Badge
+var items = [];
+var total = 0;
+var secret = "no se ve";
+function add(name) {
+    items[total] = name;
+    total += 1;
+    return total;
+}
+function reset() { items = []; total = 0; }
+function Badge({text}) { return "[" + text + "]"; }

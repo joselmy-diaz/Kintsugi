@@ -1,0 +1,34 @@
+// Textos: orden e índice (por caracteres).
+console.log("a" < "b", "b" > "a", "a" >= "b", "a" <= "a", "a" < "ab", "10" < "9");
+console.log([{n: "c"}, {n: "a"}, {n: "b"}].sort((x, y) => x.n < y.n ? -1 : 1).map(x => x.n));
+console.log("año"[1], "año"[2], "ab"[5] ?? "none");
+// Números.
+console.log(1e3, 2.5e-1, 1E+2, 0xff, 0b101, 1_000_000);
+for i in 1e0 { console.log("one", i); }
+// Arreglos.
+var a = [1, 2, 3, 4, 5];
+console.log(a.at(-1), a.at(0), a.at(9), a.splice(1, 2), a, a.splice(1, 0, "x", "y"), a, a.splice(-1), a);
+// Objetos.
+var k = "key", o = {[k]: 1, ["n" + 2]: 2, [3]: 3, plain: 4};
+console.log(o);
+console.log("key" in o, "nope" in o, 2 in [1, 2], "bc" in "abcd", !("key" in o));
+console.log(o.has("plain"), o.without("key", "3"), o.entries().length, o.has("nope"));
+// for con dos nombres.
+for (key, value in {a: 1, b: 2}) { console.log(key, value); }
+for (i, item in ["x", "y"]) { console.log(i, item); }
+for i, ch in "ñu" { console.log(i, ch); }
+function sum(o) { var t = 0; for (k, v in o) { if (k == "skip") continue; t += v; } return t; }
+console.log(sum({a: 1, skip: 50, b: 2}));
+// Los demás argumentos.
+function rest(first, ...others) { return [first, others]; }
+console.log(rest(), rest(1), rest(1, 2), rest(1, 2, 3), rest(...[1, 2, 3, 4]));
+var all = (...xs) => xs.length;
+console.log(all(), all(1, 2), [1, 2].map(all));
+function boxed(...xs) { var f = () => { xs = xs.concat([0]); }; f(); return xs; }
+console.log(boxed(7, 8));
+// Bits.
+console.log(math.bit_and(12, 10), math.bit_or(12, 10), math.bit_xor(12, 10), math.bit_not(0),
+            math.shift_left(1, 4), math.shift_right(-16, 2), math.shift_left(1, 31));
+// Más de 256 llamadas anidadas.
+function depth(n) { return n == 0 ? 0 : 1 + depth(n - 1); }
+console.log(depth(4000));

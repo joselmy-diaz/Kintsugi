@@ -1,0 +1,97 @@
+// Caso 2: cerrojos con plazo (lease) y detección de esperas circulares.
+// - Un cerrojo caduca solo si su dueño no lo suelta a tiempo (un proceso
+//   que muere con él tomado no lo deja colgado).
+// - Cuando acquire falla, se apunta qué espera cada dueño; si siguiendo
+//   "quién tiene lo que espero" se vuelve al que pide, es un deadlock y se
+//   le avisa para que suelte lo suyo.
+!# module
+!# export acquire, release, reset, info
+
+var WAIT_STALE = 0.5;   // una espera que no se renueva en este tiempo ya no cuenta
+var held = {};          // cerrojo → {owner, token, until} o null
+var waits = {};         // dueño → {name, at} o null
+var serial = 0;
+var granted = 0;
+var deadlocks = 0;
+var expired = 0;
+
+// Quién tiene el cerrojo ahora (null si está libre o caducó).
+function holder(name, t) {
+    var h = held[name];
+    if (h == null) { return null; }
+    if (h.until < t) {
+        held[name] = null;
+        expired += 1;
+        return null;
+    }
+    return h;
+}
+
+function waiting_for(owner, t) {
+    var w = waits[owner];
+    if (w == null || t - w.at > WAIT_STALE) { return null; }
+    return w.name;
+}
+
+// {ok: true, token} o {ok: false, holder, deadlock}.
+function acquire(name, owner, ttl) {
+    var t = now();
+    var h = holder(name, t);
+    if (h == null || h.owner == owner) {
+        serial += 1;
+        granted += 1;
+        var token = owner + ":" + serial;
+        held[name] = {owner: owner, token: token, until: t + ttl};
+        waits[owner] = null;
+        return {ok: true, token: token};
+    }
+    waits[owner] = {name: name, at: t};
+    // ¿Espera circular? owner espera name, que tiene h.owner, que espera...
+    var cur = h.owner;
+    var cycle = false;
+    for (var steps = 0; steps < 64 && cur != null; steps += 1) {
+        if (cur == owner) { cycle = true; break; }
+        var next = waiting_for(cur, t);
+        if (next == null) { break; }
+        var hh = holder(next, t);
+        if (hh == null) { break; }
+        cur = hh.owner;
+    }
+    if (cycle) {
+        deadlocks += 1;
+        waits[owner] = null;
+    }
+    return {ok: false, holder: h.owner, deadlock: cycle};
+}
+
+function release(name, token) {
+    var h = held[name];
+    if (h == null || h.token != token) { return false; }
+    held[name] = null;
+    return true;
+}
+
+function reset() {
+    held = {};
+    waits = {};
+    granted = 0;
+    deadlocks = 0;
+    expired = 0;
+    return true;
+}
+
+// Cuántos cerrojos siguen tomados (los caducados se sueltan al mirar).
+function info() {
+    var t = now();
+    var count = 0;
+    var fresh = {};
+    for (name in held) {
+        var h = holder(name, t);
+        if (h != null) {
+            count += 1;
+            fresh[name] = h;
+        }
+    }
+    held = fresh;
+    return {held: count, granted: granted, deadlocks: deadlocks, expired: expired};
+}

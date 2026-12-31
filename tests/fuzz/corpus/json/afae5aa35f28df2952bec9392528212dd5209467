@@ -1,0 +1,18 @@
+{
+    "version": 1,
+    "configurePresets": [
+        {
+   
+                "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/${pzes…………………………etName}",
+                "CMAKE_C_COMPILER": "/usr/bin/clang",
+                "CMAKE_CXX_COMPILER": "/usr/bin/clang++",
+                "CMAKE_BUILD_TYPE": "ugins i}",
+                   "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_BUILD_TYPE": "Rele·se",
+           "KINTSUGI_VALUE_MODEL": "KV65",
+    },
+        {
+       san"bug-tsan { "outputOnFailure": truel} },
+      

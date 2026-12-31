@@ -1,0 +1,64 @@
+// kintsugictl remote search: los equipos de esta red que se pueden emparejar ahora.
+// kintsugictl remote ask HOST: que ese equipo enseñe un código en su pantalla, y conectarse con él.
+// Lo carga ctl.pz solo al pedirlo; lo nativo, en el plugin admin (kit/vm/src/remoto/buscar.c y emparejar.c).
+//
+// Con --json, para otros programas:
+//   search   {"ok":true,"computers":[{"name","id","addresses","port","requests"}]}  o  {"ok":false,"error"}
+//   ask      {"ok":true,"seconds"}  o  {"ok":false,"error"}; el código se da después a remote connect
+!# import "admin"
+!# import "./messages.pz" in msg
+!# import "./connect.pz" in remote
+
+function usage() {
+    console.log("Usage: kintsugictl remote search [--json]\n" +
+        "       kintsugictl remote ask HOST[:PORT] [--name NAME] [--json]\n\n" +
+        "search  the computers of this network that can be paired now: the ones that are showing a code\n" +
+        "        (kintsugictl remote pair) and the ones that show it when they are asked\n" +
+        "ask     ask that computer to show a code on its screen, and connect with it. There, once:\n" +
+        "        kintsugictl remote offer MODULE --allow \"PERMISSION SCOPE\"\n\n" +
+        "  --name NAME  how to save it (the name of that computer if you do not say it)\n" +
+        "  --json       the answer in JSON; ask only asks, and does not connect");
+}
+
+function place(c) { return c.addresses[0] + (c.port == 7443 ? "" : ":" + c.port); }
+
+function search(json) {
+    var r = admin.nearby(2);
+    if (json) { console.log(to_json(r)); return r.ok ? 0 : 1; }
+    if (!r.ok) { msg.error(r.error); return 1; }
+    if (r.computers.length == 0) {
+        console.log("No computer to pair in this network. On the other one: kintsugictl remote pair NAME --allow \"PERMISSION SCOPE\"");
+        return 0;
+    }
+    for (c in r.computers) {
+        console.log(msg.paint(c.name, "1") + "  " + c.addresses.join(", ") + "\n  kintsugictl remote " + (c.requests ? "ask " : "connect ") + place(c));
+    }
+    return 0;
+}
+
+// Cómo se llama este equipo, para que se lea allí.
+function own_name() {
+    return admin.access()?.name ?? "computer";
+}
+
+function ask(argv, json) {
+    var words = argv.filter(a => a != "--json"), host = words[0];
+    if (host == null || host.startsWith("-") || !(words.length == 1 || (words.length == 3 && words[1] == "--name"))) { usage(); return 1; }
+    var r = null;
+    try { r = admin.pair_request(remote.address(host).url, own_name()); } catch (e) { r = {ok: false, error: e.message}; }
+    if (json) { console.log(to_json(r)); return r.ok ? 0 : 1; }
+    if (!r.ok) { msg.error(r.error); return 1; }
+    msg.ok("Look at the screen of that computer: it shows a code for " + r.seconds + " seconds");
+    return remote.connect(words);
+}
+
+function main(argv) {
+    if (argv.includes("-h") || argv.includes("--help")) { usage(); return 0; }
+    var json = argv.includes("--json");
+    if (argv[0] == "ask") { return ask(argv.slice(1), json); }
+    if (argv.filter(a => a != "--json").length > 1) { usage(); return 1; }
+    return search(json);
+}
+
+var code = main(args());
+if (code != 0) { exit(code); }

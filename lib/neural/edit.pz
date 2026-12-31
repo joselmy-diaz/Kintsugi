@@ -1,0 +1,144 @@
+// neural/edit — añade y quita partes de una red de "neural": neuronas, capas y bloques.
+//
+//   !# import "neural/edit" in edit
+//   edit.add_neuron(net, 1);        // una neurona más en la capa 1
+//   edit.add_layer(net, 2);         // una capa nueva que será la 2
+//   edit.add_block(net, 2);         // un bloque de código (neural.set_block lo cambia)
+//   edit.remove_neuron(net, 1, 4);
+//   edit.remove(net, 2);            // una capa o un bloque
+//
+// Todas dan null si se pudo o, si no, por qué, y entonces la red no cambia. Lo nuevo no cambia lo
+// que da la red: una neurona entra con peso 0 en las que la reciben, y una capa deja pasar los
+// valores. La capa 0 son las entradas y la última, las salidas: con una más, quien use la red tiene
+// que dar o leer un número más.
+!# export add_neuron, remove_neuron, add_layer, add_block, remove
+!# import "neural" in neural
+!# import "neural/formula" in formula
+
+// Los pesos por partes, para cambiarlos sin contar posiciones: por capas, una lista por neurona
+// (el sesgo primero). Un bloque no tiene.
+function rows_of(net) {
+    var at = 0;
+    return net.sizes.map((size, layer) => {
+        var rows = [];
+        if (layer == 0 || neural.is_block(net, layer)) { return rows; }
+        for (var n = 0; n < size; n += 1) {
+            rows.push(net.weights.slice(at, at + net.sizes[layer - 1] + 1));
+            at += net.sizes[layer - 1] + 1;
+        }
+        return rows;
+    });
+}
+
+// Deja en `net` la de esas partes, si es una red que funciona. Da qué está mal, o null.
+function put(net, sizes, rows, code, inputs, outputs) {
+    var weights = [];
+    for (layer in rows) {
+        for (row in layer) {
+            for (one in row) { weights.push(one); }
+        }
+    }
+    var made = neural.unpack({sizes, weights, code, inputs, outputs});
+    if (made.error != null) { return made.error; }
+    for (key in made.net) { net[key] = made.net[key]; }
+    return null;
+}
+
+function without(list, n) { return list.filter((one, i) => i != n); }
+function with_new(list, at, one) { return [...list.slice(0, at), one, ...list.slice(at)]; }
+function small() { return math.random() + math.random() - 1; }
+// Un nombre que no esté: "input 13".
+function new_name(names, kind) {
+    var n = names.length + 1;
+    while (names.includes(kind + " " + n)) { n += 1; }
+    return kind + " " + n;
+}
+
+function add_neuron(net, layer, code = "softsign") {
+    var last = net.sizes.length - 1;
+    if (layer < 0 || layer > last) { return "there is no layer " + layer; }
+    var rows = rows_of(net);
+    var codes = net.code.slice(0);
+    if (layer > 0 && !neural.is_block(net, layer)) {
+        var row = [];
+        for (var k = 0; k <= net.sizes[layer - 1]; k += 1) { row.push(small()); }
+        rows[layer].push(row);
+        codes[layer] = [...codes[layer], code];
+    }
+    if (layer < last) { rows[layer + 1] = rows[layer + 1].map(row => [...row, 0]); }
+    return put(net, net.sizes.map((size, i) => i == layer ? size + 1 : size), rows, codes,
+               layer == 0 && net.inputs.length > 0 ? [...net.inputs, new_name(net.inputs, "input")] : net.inputs,
+               layer == last && net.outputs.length > 0 ? [...net.outputs, new_name(net.outputs, "output")] : net.outputs);
+}
+
+function remove_neuron(net, layer, n) {
+    var last = net.sizes.length - 1;
+    if (layer < 0 || layer > last || n < 0 || n >= net.sizes[layer]) { return "there is no neuron " + n + " in layer " + layer; }
+    if (net.sizes[layer] == 1) { return "it is the only one of its layer"; }
+    var rows = rows_of(net);
+    var codes = net.code.slice(0);
+    if (layer > 0 && neural.is_block(net, layer)) {
+        codes[layer] = formula.renumber(codes[layer], "out", n);
+        if (codes[layer] == null) { return "the block uses out[" + n + "]: change its code first"; }
+    } else if (layer > 0) {
+        rows[layer] = without(rows[layer], n);
+        codes[layer] = without(codes[layer], n);
+    }
+    if (layer < last) {
+        if (neural.is_block(net, layer + 1)) {
+            codes[layer + 1] = formula.renumber(codes[layer + 1], "in", n);
+            if (codes[layer + 1] == null) { return "the block of layer " + (layer + 1) + " uses in[" + n + "]: change its code first"; }
+        } else {
+            rows[layer + 1] = rows[layer + 1].map(row => without(row, n + 1));
+        }
+    }
+    return put(net, net.sizes.map((size, i) => i == layer ? size - 1 : size), rows, codes,
+               layer == 0 ? without(net.inputs, n) : net.inputs, layer == last ? without(net.outputs, n) : net.outputs);
+}
+
+// Lo que comparten una capa y un bloque nuevos: en el sitio `at`, con tantas como la de antes.
+function insert(net, at, rows_new, code) {
+    if (at < 1 || at > net.sizes.length) { return "a new layer goes from 1 to " + net.sizes.length; }
+    return put(net, with_new(net.sizes, at, net.sizes[at - 1]), with_new(rows_of(net), at, rows_new), with_new(net.code, at, code), net.inputs, net.outputs);
+}
+
+// Cada neurona de la capa nueva deja pasar la suya ("linear", con peso 1).
+function add_layer(net, at) {
+    if (at < 1 || at > net.sizes.length) { return "a new layer goes from 1 to " + net.sizes.length; }
+    var rows = [];
+    var codes = [];
+    for (var n = 0; n < net.sizes[at - 1]; n += 1) {
+        var row = [0];
+        for (var k = 0; k < net.sizes[at - 1]; k += 1) { row.push(k == n ? 1 : 0); }
+        rows.push(row);
+        codes.push("linear");
+    }
+    return insert(net, at, rows, codes);
+}
+
+// Sin código, uno que deja pasar todo: una línea por salida.
+function add_block(net, at, code = null) {
+    if (at < 1 || at > net.sizes.length) { return "a new block goes from 1 to " + net.sizes.length; }
+    var lines = [];
+    for (var n = 0; code == null && n < net.sizes[at - 1]; n += 1) { lines.push("out[" + n + "] = in[" + n + "]"); }
+    return insert(net, at, [], code ?? lines.join("\n"));
+}
+
+// Quita una capa o un bloque de en medio, o el último si deja las mismas salidas. La siguiente
+// recibe lo que recibía este: si eran más, con peso 0; si eran menos, pierde pesos.
+function remove(net, layer) {
+    var last = net.sizes.length - 1;
+    if (layer < 1 || layer > last) { return "there is no layer " + layer + " to remove"; }
+    if (last == 1) { return "it is the only layer"; }
+    var before = net.sizes[layer - 1];
+    if (layer == last && before != net.sizes[last]) { return "without it the network would give " + before + " numbers instead of " + net.sizes[last]; }
+    var rows = rows_of(net);
+    if (layer < last) {
+        rows[layer + 1] = rows[layer + 1].map(row => {
+            var kept = row.slice(0, before + 1);
+            while (kept.length < before + 1) { kept.push(0); }
+            return kept;
+        });
+    }
+    return put(net, without(net.sizes, layer), without(rows, layer), without(net.code, layer), net.inputs, net.outputs);
+}

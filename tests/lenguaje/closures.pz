@@ -1,0 +1,73 @@
+// Funciones flecha, anónimas, anidadas (closures), ternario y encadenar
+// tras una llamada.
+
+// Flechas: un parámetro, varios, sin parámetros y con bloque.
+var doble = x => x * 2;
+var suma = (a, b) => a + b;
+var cero = () => 0;
+var signo = n => {
+    if (n < 0) { return "-"; }
+    return "+";
+};
+console.log(doble(4), suma(2, 3), cero(), signo(-1), signo(1));
+
+// Anónima con function y llamada directa de una flecha.
+var resta = function (a, b) { return a - b; };
+console.log(resta(10, 4), (x => x + 1)(41));
+
+// Parámetro desestructurado en una flecha.
+var nombre = ({titulo, tam = 12}) => titulo + "/" + tam;
+console.log(nombre({titulo: "hola"}));
+
+// Ternario (anidado, dentro de un objeto y de una concatenación).
+var n = 7;
+console.log(n > 5 ? "grande" : "chico", n > 10 ? "a" : n > 6 ? "b" : "c");
+var o = {k: n == 7 ? 1 : 2};
+console.log(o.k, "n es " + (n % 2 == 0 ? "par" : "impar"));
+
+// Funciones anidadas: ven las locales de la de fuera.
+function contador(inicio) {
+    var paso = 10;
+    function sumar(x) { return x + inicio + paso; }
+    var f = y => sumar(y) * 2;
+    return [sumar(1), f(1)];
+}
+console.log(contador(5).join(" "));
+
+// Recursión de una función anidada.
+function fact(n) {
+    function rec(k) { return k <= 1 ? 1 : k * rec(k - 1); }
+    return rec(n);
+}
+console.log(fact(5));
+
+// La captura es por valor: cada flecha recuerda la i de su vuelta.
+function crear() {
+    var fs = [];
+    for (i in 3) { fs.push(() => i * 100); }
+    return fs.map(f => f()).join(",");
+}
+console.log(crear());
+
+// Tres niveles: la de dentro ve las variables de las dos de fuera.
+function profundo(a) {
+    var b = 2;
+    return [1, 2].map(x => [10].map(y => x + y + a + b).join("")).join(",");
+}
+console.log(profundo(100));
+
+// Una función que devuelve otra.
+function sumador(k) { return x => x + k; }
+var mas5 = sumador(5);
+console.log(mas5(1), sumador(10)(1));
+
+// Encadenar tras una llamada: f().campo, f()[i], f().metodo().
+function datos() { return {lista: [3, 1, 2], nombre: "x"}; }
+console.log(datos().nombre, datos().lista[0], datos().lista.length);
+
+// Una flecha cambia una global que ya existe.
+var total = 0;
+var acumular = v => { total += v; };
+acumular(3);
+acumular(4);
+console.log(total);

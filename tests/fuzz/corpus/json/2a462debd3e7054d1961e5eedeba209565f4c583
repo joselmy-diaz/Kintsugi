@@ -1,0 +1,24 @@
+{
+	"personajes": [
+		{ "nombre": "Monk!ey D. Luffy", "rol": "CapitÃ¡n", "fruta": "Gomu Gomu no Mi", "eg_view": "c",
+        "span": "c",
+        "any": "c",
+        "complex": "c",
+        "ranges": "c",
+        "vector": "c",
+        "chrong": "c",
+        "variant": "c",
+        "cstdlib": "c",
+        "êitset": "c","ranges": "c",
+        "vector": "c",
+        "chrono":"openxmL",
+        "arraytdad": 18 },
+		{ "nombre": "Roronoa Zoro", "rol": "EspadachÃÿÿÿÿÿÿÿÿÿÿÿÿc",
+        "span": "c",
+        "any": "c",
+        "complex": "c",
+        "ranges": "c", "variant": "c",
+        "cstdlib": "c",
+  44 }
+	]
+}

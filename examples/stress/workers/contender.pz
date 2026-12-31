@@ -1,0 +1,14 @@
+// Caso 2a: intenta tomar LOCK cada 10 ms mientras stress.pz lo tiene tomado
+// y suspendido en un await. Cabecera: LOCK, ME, RATE, DEADLINE.
+var tries = 0;
+var token = null;
+var first = now();
+while (token == null && now() < DEADLINE) {
+    pace();
+    tries += 1;
+    var r = locks.acquire(LOCK, ME, 2);
+    if (r != null && r.ok) { token = r.token; } else { await wait(0.01); }
+}
+var got_at = now();
+if (token != null) { locks.release(LOCK, token); }
+report({got: token != null ? 1 : 0, got_at: got_at, waited: got_at - first, tries: tries});

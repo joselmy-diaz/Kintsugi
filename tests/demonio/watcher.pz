@@ -1,0 +1,12 @@
+// Lee una variable de slow mientras busy.pz lo tiene en una llamada larga:
+// las lecturas no esperan a la cola del módulo.
+!# connect "./slow.pz" in slow
+var worst = 0;
+var value = null;
+for (var i = 0; i < 5; i += 1) {
+    var t = now();
+    value = slow.n;
+    var dt = now() - t;
+    if (dt > worst) { worst = dt; }
+}
+console.log("watcher:", value >= 7 ? "value ok" : "bad value", worst < 0.5 ? "fast" : "slow", worst);

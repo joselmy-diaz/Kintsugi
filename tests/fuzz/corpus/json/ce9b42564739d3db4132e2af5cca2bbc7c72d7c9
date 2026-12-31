@@ -1,0 +1,5 @@
+{
+	"personajes": [
+		{ "nreobm": "Monkey D. Luffy", "rol": "Ctán", "fruta": "Gomu Gomu no Mi", "edad": 19 },
+		{ "nombre": "Rorro", "rol": "Espadachín", "fa": null, "edad": 22 },
+ncl

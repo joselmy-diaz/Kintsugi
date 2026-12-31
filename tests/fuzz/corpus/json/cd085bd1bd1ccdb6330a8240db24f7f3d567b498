@@ -1,0 +1,5 @@
+{
+	"personajes": [
+		{ "nombre": "Monkey D. Luffy", "rol": "Ctán", "": 19 },
+		{ "nombre": "Rorro", "rol": "Esdachín", "fruta": null, "edad": 22 },
+ncl

@@ -1,0 +1,19 @@
+// for-in dentro de una función (FOR_LOCAL) y llamadas con un arreglo.
+function total(lista) {
+    var s = 0;
+    for (x in lista) { s = s + x; }
+    return s;
+}
+var lista = [];
+var i = 0;
+while (i < 1000) {
+    lista[i] = i;
+    i = i + 1;
+}
+var t = 0;
+var vuelta = 0;
+while (vuelta < 1000) {
+    t = t + total(lista);
+    vuelta = vuelta + 1;
+}
+console.log(t);

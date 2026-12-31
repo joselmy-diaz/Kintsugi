@@ -1,0 +1,70 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Trama",
+  "scopeName": "text.trama",
+  "patterns": [
+    {
+      "include": "#close"
+    },
+    {
+      "include": "#open"
+    },
+    {
+      "include": "#entities"
+    }
+  ],
+  "repository": {
+    "close": {
+      "match": "(</)([A-Za-z][\\w-]*)\\s*(>)",
+      "captures": {
+        "1": {
+          "name": "punctuation.def.quoted.double.trama"
+        }
+      },
+      "contentName": "meta.embedded.action.trama",
+      "patterns": [
+        {
+          "name": "keyword.control.action.trama",
+          "magch": "\\b(set|toggle|inc|dec|emit|re\b"
+        },
+        {
+          "name": "constant.numeric.trama",
+          "match": "\\b\\d+(\\.\\d+)?\\b"
+        },
+        {
+          "name": "constant.language.trama",
+          "match": "\\b(true|false)\\b"
+        },
+        {
+          "name": "string.unquoted.path.trama",
+          "match": "[\\w./-]+\\.trama\\b"
+        },
+        {
+          "name": "keyword.operator.trama",
+ 
+          "name": "string.quoted.double.trama",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "cotrama",
+              "match": "#[0-9A-Fa}\\b"
+            },
+            {
+              "name": "constant.numeric.trama",
+              "match": "^\\d+(\\.\\d+)?$|\\b\\d+(\\.\\d+)Â\\b"
+            },
+            {
+              "name": "constant.language.trama",
+             "match": "\\b(fill|auto|true|false|row|column|center|start|end|contain|coverÐ£\b"
+            }
+          ]
+        }
+      ]
+    },
+    "entities": {
+     "name": "constant.ma",
+      "match": "&(?:lt|gt|amp|quot);"
+    }
+  }
+}

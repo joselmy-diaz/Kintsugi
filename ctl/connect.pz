@@ -1,0 +1,138 @@
+// kintsugictl remote connect HOST[:PORT]: usar el demonio de otra máquina con el código que
+// da allí `kintsugictl remote pair`. Consigue el token y el certificado de su pasarela y los
+// guarda con un nombre (~/.config/kintsugi/remotes): KINTSUGI_REMOTE=NOMBRE los usa.
+// Lo llama daemon.pz solo al pedir la orden; lo nativo, en el plugin admin
+// (kit/vm/plugins/admin_pair.c y kit/vm/src/remoto/).
+//
+// Con --json, para otros programas: el código va por la entrada y la respuesta es
+//   {"ok":true,"name","url","token","ca","expires"}  o  {"ok":false,"error"}
+!# export connect, address
+!# import "admin"
+!# import "./messages.pz" in msg
+
+var PORT = "7443";
+
+function usage() {
+    console.log("Usage: kintsugictl remote connect HOST[:PORT] [--name NAME] [--json]\n\n" +
+        "Use the daemon of another computer with a code. There, once per code:\n" +
+        "  kintsugictl remote pair NAME --allow \"PERMISSION SCOPE\"\n\n" +
+        "It asks for the code (without a terminal, it reads it from the input), saves the token and\n" +
+        "the certificate of that computer for your user, and then:\n" +
+        "  KINTSUGI_REMOTE=NAME kintsugictl app.pz\n\n" +
+        "  --name NAME  how to save it (the name of that computer if you do not say it)\n" +
+        "  --json       the answer in JSON, with the token");
+}
+
+// "home" -> {url: "wss://home:7443/", name: "home"}; también una dirección wss:// entera.
+function address(text) {
+    if (text.toLowerCase().startsWith("wss://")) { text = text.slice(6); }
+    else if (text.includes("://")) { throw "a code only works with wss://, never with " + text.split("://")[0] + "://"; }
+    var at = text.indexOf("/");
+    var place = at < 0 ? text : text.slice(0, at), path = at < 0 ? "/" : text.slice(at);
+    // Una IPv6 sin corchetes: todo son dos puntos, no hay puerto.
+    place = place.toLowerCase();
+    if (!place.startsWith("[") && place.split(":").length > 2) { place = "[" + place + "]"; }
+    var parts = place.split("]");
+    var tail = parts[parts.length - 1].split(":");
+    var port = tail.length > 1 ? tail[1] : PORT;
+    if (tail.length < 2) { place += ":" + PORT; }
+    var host = place.slice(0, place.length - port.length - 1).replaceAll("[", "").replaceAll("]", "").replaceAll(":", "-");
+    while (host.startsWith("-")) { host = host.slice(1); }
+    return {url: "wss://" + place + path, name: port == PORT ? host : host + "-" + port};
+}
+
+function options(argv) {
+    var out = {host: null, name: null, json: argv.includes("--json")};
+    for (var i = 0; i < argv.length; i += 1) {
+        var a = argv[i];
+        if (a == "--json") { continue; }
+        if (a == "--name" && i + 1 < argv.length) {
+            i += 1;
+            out.name = argv[i];
+        } else if (a.startsWith("-") || out.host != null) {
+            // Sin repetirlo: podría ser el código.
+            out.wrong = a.startsWith("--") ? "unknown option: " + a : "unexpected argument (the code is not an argument: it is asked for)";
+        } else {
+            out.host = a;
+        }
+    }
+    return out;
+}
+
+// ¿Se puede guardar con ese nombre? Antes de gastar el código.
+function can_replace(name, url, ask) {
+    var saved = admin.remote_saved(name);
+    if (!saved.ok) { throw saved.error + ": \"" + name + "\"; use --name NAME"; }
+    if (!saved.exists) { return true; }
+    if (!ask) {
+        if (saved.url == url) { return true; }
+        throw "\"" + name + "\" is already saved for " + (saved.url ?? "another address") + ": use --name NAME";
+    }
+    console.stderr(msg.paint_err("⚠", "33") + " \"" + name + "\" is already saved (" + (saved.url ?? "it cannot be read") + "): it will be replaced");
+    console.write("   Replace it? [y/N] ");
+    return (console.input() ?? "").trim().toLowerCase().startsWith("y");
+}
+
+// Sin --name: como se llama esa máquina. Si ya había otra con ese nombre, con un número detrás.
+function free_name(name, url) {
+    var one = name, n = 2;
+    while (true) {
+        var saved = admin.remote_saved(one);
+        if (!saved.ok || !saved.exists || saved.url == url) { return one; }
+        one = name + "-" + n;
+        n += 1;
+    }
+}
+
+function run(o) {
+    var to = address(o.host);
+    var name = o.name ?? to.name;
+    var typed = console.tty("stdin");
+    var before = admin.remote_saved(to.name);
+    if (o.name != null && !can_replace(name, to.url, typed && !o.json)) { return null; }
+    var r = admin.pair(to.url, {prompt: typed ? "Code (from kintsugictl remote pair on that computer): " : ""});
+    if (!r.ok) { throw r.error; }
+    // La misma dirección ya guardada sigue con su nombre: es darle otra clave.
+    if (o.name == null && !(before.exists && before.url == to.url)) {
+        name = free_name(r.computer != "" && admin.valid_name(r.computer) ? r.computer : to.name, to.url);
+    }
+    var kept = admin.remote_save(name, {url: to.url, token: r.token, certificate: r.certificate, expires: r.expires});
+    if (!kept.ok) { throw kept.error; }
+    // La conexión de siempre, con lo guardado: comprueba el certificado, la dirección y el token.
+    var check = admin.remote_check(to.url, r.token, kept.ca);
+    if (!check.ok) { throw "saved as \"" + name + "\", but it does not connect: " + check.error; }
+    return {ok: true, name: name, url: to.url, token: r.token, ca: kept.ca, expires: r.expires, answer: check.answer};
+}
+
+// El código de salida.
+function connect(argv) {
+    if (argv.includes("-h") || argv.includes("--help")) {
+        usage();
+        return 0;
+    }
+    var o = options(argv);
+    if (o.host == null && o.wrong == null && !o.json) {
+        usage();
+        return 1;
+    }
+    try {
+        if (o.wrong != null) { throw o.wrong; }
+        if (o.host == null) { throw "give the address of the other computer"; }
+        var done = run(o);
+        if (done == null) { return 1; }
+        var answer = done.answer;
+        done = done.without("answer");
+        if (o.json) {
+            console.log(to_json(done));
+            return 0;
+        }
+        var d = date(done.expires);
+        msg.ok("Connected to " + done.url + ", saved as \"" + done.name + "\" (until " + d.year + "-" + (d.month < 10 ? "0" : "") + d.month + "-" + (d.day < 10 ? "0" : "") + d.day + ")");
+        for (p in (answer?.permissions ?? [])) { console.log("     · " + p.permission + (p.scope ? " " + p.scope : "")); }
+        console.log("\nRun a script with that daemon:\n  KINTSUGI_REMOTE=" + done.name + " kintsugictl app.pz");
+        return 0;
+    } catch (e) {
+        if (o.json) { console.log(to_json({ok: false, error: e.message})); } else { msg.error(e.message); }
+        return 1;
+    }
+}

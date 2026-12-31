@@ -1,0 +1,12 @@
+// Un entero de más de 2^53 no cabe exacto en un double: al imprimirlo tiene
+// que salir el de 64 bits, igual por todos los caminos.
+var n = 9007199254740993;
+console.log(n, -n, n + 1);
+console.log([n], {a: n}, "" + n, `${n}`);
+console.log(9223372036854775807);
+console.log("x".replace("x", n), [n].join(), to_json(n));
+console.table([[n, "id"]]);
+
+// Los decimales grandes siguen igual, y enteros en join y replace.
+console.log(1e16, 1e21, 0.1, 2.0);
+console.log([1e70].join() == "" + 1e70, "x".replace("x", 1e70) == "" + 1e70);

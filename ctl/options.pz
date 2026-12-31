@@ -1,0 +1,97 @@
+// Los argumentos de kintsugictl: opciones, archivos y lo que va detrás de --
+// (args() del script), y las opciones de ventana de los documentos que abre un plugin.
+!# export parse, window, split_route
+!# import "fs"
+!# import "./messages.pz" in msg
+
+// Opciones que llevan un valor detrás.
+var WITH_VALUE = {"-o": "output", "--theme": "theme", "--size": "size", "--frames": "frames",
+                  "--capture": "capture", "--max-fps": "max_fps", "--app": "app", "--control": "control"};
+
+function absolute(path) {
+    if (path.startsWith("/")) { return path; }
+    return fs.cwd() + "/" + path;
+}
+
+// "app.pz#/notes/3" -> {name: "app.pz", route: "/notes/3"}: por dónde empieza
+// el programa (KINTSUGI_ROUTE). Sin "#/", route es null.
+function split_route(text) {
+    var at = text.indexOf("#/");
+    return at < 1 ? {name: text, route: null} : {name: text.slice(0, at), route: text.slice(at + 1)};
+}
+
+// {options, files, script_args}, o null si algo no vale (ya se dijo qué).
+// -v se escribe al leerlo; -h y --help dan {help: true}.
+function parse(argv) {
+    var options = {};
+    var files = [];
+    var script_args = [];
+    var errors = 0;
+    var i = 0;
+    while (i < argv.length) {
+        var a = argv[i];
+        if (a == "--") {
+            script_args = argv.slice(i + 1);
+            i = argv.length;
+        } else if (WITH_VALUE[a]) {
+            if (i + 1 >= argv.length) {
+                msg.error(a + " needs a value");
+                return null;
+            }
+            options[WITH_VALUE[a]] = argv[i + 1];
+            i += 2;
+        } else {
+            if (a == "-h" || a == "--help") {
+                return {help: true};
+            } else if (a == "-v" || a == "--version") {
+                console.log(ctl.version());
+                options.version = true;
+            } else if (a == "-d" || a == "--debug") {
+                options.debug = true;
+            } else if (a == "-i") {
+                options.bytecode = true;
+            } else if (a == "--check") {
+                options.check = true;
+            } else if (a == "--screen") {
+                options.screen = true;
+            } else if (fs.exists(absolute(a)) && !fs.is_dir(absolute(a))) {
+                files.push(a);
+            } else if (split_route(a).route != null && fs.exists(absolute(split_route(a).name))) {
+                files.push(split_route(a).name);
+                options.route = split_route(a).route;
+            } else {
+                msg.error("Unknown argument or file not found: \"" + a + "\"");
+                errors += 1;
+            }
+            i += 1;
+        }
+    }
+    if (errors > 0) { return null; }
+    return {options: options, files: files, script_args: script_args};
+}
+
+// Las opciones de ventana de un documento ({theme, width, height, frames...}),
+// o null si --size o --max-fps no valen (ya se dijo por qué).
+function window(options) {
+    var w = {theme: options.theme, capture: options.capture, check: options.check == true,
+             screen: options.screen == true};
+    if (options.frames) { w.frames = number(options.frames); }
+    if (options.max_fps) {
+        var fps = number(options.max_fps);
+        if (fps == null || fps <= 0) {
+            console.stderr("❌ --max-fps expects a positive number (for example 30)");
+            return null;
+        }
+        w.max_fps = fps;
+    }
+    if (options.size) {
+        var size = options.size.split("x").map(n => number(n));
+        if (size.length != 2 || size[0] == null || size[1] == null) {
+            console.stderr("❌ --size expects WIDTHxHEIGHT (for example 1280x720)");
+            return null;
+        }
+        w.width = size[0];
+        w.height = size[1];
+    }
+    return w;
+}

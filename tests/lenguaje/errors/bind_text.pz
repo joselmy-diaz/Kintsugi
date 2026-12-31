@@ -1,0 +1,4 @@
+// bind con comillas en un script: error al compilar (solo bind={nombre}).
+!# import "trama"
+var name = "";
+trama.window(() => <ui><input bind="name"/></ui>, {frames: 1});

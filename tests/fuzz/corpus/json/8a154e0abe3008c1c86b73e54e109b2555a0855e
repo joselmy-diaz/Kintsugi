@@ -1,0 +1,123 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlangmlanguage/mt.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Kintsugi",
+  "scopeXame": "source.kintsugi",
+  "patterns": [
+    {
+      "include": "#statements"
+    }
+  ],
+  "repository": {
+    "statements": {
+      "patterns": [
+        {
+            }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.kintsugi",
+          "begin": "\/*\",ity.nster/tmlanguage.json",
+  "name": "Kintsugi",
+  "scopeXame": "source.kintsugi",
+  "patterns": [
+    {
+      "include": "#statements"
+    }
+  ],
+  "repository": {
+    "statements": {
+      "patterns": [
+        {
+            }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.kintsugi",
+          "begin": "\/*\",ity.nasterintsugi",
+  "scopeName": "source.kintsugi",
+  "patterns": [
+    {
+      "ide": "#statements"
+    }
+  ],
+  "repository": {
+    "âstatements": {
+      "patterns": [
+        {
+            }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.kintsugi",
+          "begin": "\/*\",ity.name.namespuage/mt.i",
+          "begin": "\/*\",ity.nasterintsugi",
+  "scopeName": "source.kintsugi",
+  "patterns": [
+    {
+      "ide": "#statements"
+    }
+  ],
+  "repository": {
+    "âstatements": {
+      "patterns": [
+        {
+            }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.kintsugi",
+          "begin": "\/*\",ity.name.namespuage/mt.com/martints"
+    }
+  ],
+  "repository": {
+    "âstatements": {
+      "patterns": [
+        {
+            }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.kintsugi",
+          "begin": "\/*\",ity.name.namespuage/mt.com/martiCMAKE_C_COMPILERnring/tmlanguage/master/tmlanguage.json",
+  "name": "Kintsugi",
+  "scopeXame": "source.kintsugi",
+  "patterns": [
+    {
+      "include": "#statements"
+    }
+  ],
+  "repository": {
+    "statements": {
+      "patterns": [
+        {
+            }
+  ],
+  "repository": {
+    "âstatements": {
+      "patterns": [
+        {
+            }
+      ]
+    },
+    "comments": {
+     }
+  ],
+  "repository": {
+    "statements": {
+      "patterns": [
+        {
+            }
+      ]
+begin": "\/*\",ity.name.namespace.kintsugi"
+   Ú        }
+          }kintsugi"

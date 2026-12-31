@@ -1,0 +1,23 @@
+// Caso 1: cambia su propio contador en `target` (slots o laneN) durante
+// SECONDS segundos. Cabecera: target, ID, SECONDS, RATE, START, ASYNC.
+// ASYNC = false: ráfagas de RATE llamadas al empezar cada segundo (todos los
+// trabajadores a la vez); true: llamadas repartidas con await entre ellas.
+var latencies = [];
+var errors = 0;
+var late = start_together();
+var finish = START + SECONDS;
+var gap = 1 / RATE;
+var next = now();
+while (now() < finish) {
+    pace();
+    var t0 = now();
+    var r = target.bump(ID);
+    var dt = now() - t0;
+    if (r == null) { errors += 1; } else { latencies.push(dt); }
+    if (ASYNC) {
+        next += gap;
+        if (next > now()) { await wait(next - now()); }
+    }
+}
+var s = stats(latencies);
+report({calls: latencies.length, errors: errors, avg: s.avg, p99: s.p99, max: s.max, late: late});

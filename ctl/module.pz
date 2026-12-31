@@ -1,0 +1,278 @@
+// kintsugictl module: los módulos con acceso a carpetas de quien los usa. Un
+// programa aparte, que solo se carga al pedir la orden (ctl.tool).
+//
+//   !# module
+//   !# export list
+//   !# permission files.read "~/Photos"     (files.write: también cambiarlos)
+//   !# permission computer                  (sin límites: todo lo que puedes hacer tú)
+//
+// La primera vez hay que aceptar sus carpetas (module allow); quedan en
+// ~/.config/kintsugi/modules.json. Si después pide otras, se vuelve a preguntar.
+// `serve` lo ejecuta en un proceso que solo ve esas carpetas (ctl.confined) y le
+// pasa las llamadas que llegan por la entrada, una línea cada una: de qué app es y la
+// sesión de quien llama ("" si no tiene), un tabulador y la llamada, las dos en JSON.
+//   {"app": "/carpeta", "session": "..."}<tab>{"name": "list", "args": [1]}
+//     ->  MARCA{"value": ...}, MARCA{"thrown": ...} (un throw) o MARCA{"error": "..."}
+// Si cambió la sesión de quien llama, la respuesta empieza por  session CLAVE  y un espacio
+// (sin clave: ya no tiene).
+// Lo usa un servidor web, para los programas que da al navegador.
+!# import "fs"
+!# import "accounts/store" in accounts
+!# import "./messages.pz" in msg
+
+// Los módulos que tiene uno de estos: ni red, ni programas, ni bibliotecas. Y los plugins
+// instalados que dicen que valen aquí (`confined yes`); el núcleo los limita a las mismas carpetas.
+var PLUGINS = ["fs", "console", "math", "parallel"].concat(ctl.confined_plugins()).join(" ");
+
+function usage() {
+    console.log("Usage: kintsugictl module ORDER\n" +
+        "  allow FILE.pz [--yes]  Let the module use the folders it asks for\n" +
+        "  forget FILE.pz         Take that back\n" +
+        "  list                   The modules allowed and their folders\n" +
+        "  of APP.pz              The modules that a program connects: a line for each thing, KEY VALUE\n" +
+        "  sources APP.pz [--here]  The files that it is made of, also if it does not compile\n" +
+        "                         (--here: a program that runs on this computer)\n" +
+        "  serve FILE.pz [--mark TEXT] [--public]  Run it: a call per line of the input, as JSON\n" +
+        "                         (--public: its internal errors stay here)\n\n" +
+        "A module asks for folders with:  !# permission files.read \"~/Photos\"\n" +
+        "(files.write: change what is in them too). It sees nothing else of this computer.\n" +
+        "With  !# permission computer  it has no limits: it can do whatever you can.");
+}
+
+function absolute(path) { return path.startsWith("/") ? path : fs.cwd() + "/" + path; }
+function folder_of(path) { return path.slice(0, path.length - path.split("/").pop().length - 1); }
+
+function store() {
+    var base = env("XDG_CONFIG_HOME");
+    return (base ? base : env("HOME") + "/.config") + "/kintsugi/modules.json";
+}
+function allowed() { return fs.exists(store()) ? (fs.json(store()) ?? {}) : {}; }
+
+// La carpeta de un permiso, absoluta y sin "." ni "/" de más; null si no vale.
+function folder(scope, base) {
+    var home = env("HOME");
+    var path = scope;
+    if (scope == "~" || scope.startsWith("~/")) { path = home + scope.slice(1); }
+    else if (!scope.startsWith("/")) { path = base + "/" + scope; }
+    var parts = path.split("/").filter(p => p != "" && p != ".");
+    if (parts.includes("..")) { return null; }
+    var clean = "/" + parts.join("/");
+    // La carpeta personal entera lleva claves y lo que se ejecuta al entrar.
+    if (clean == "/" || clean == home || (home + "/").startsWith(clean + "/")) { return null; }
+    return clean;
+}
+
+// Sus !# export: [{name, audience}]. audience: "everyone", "users" o "".
+function exported(file) {
+    var list = [];
+    for (line in fs.lines(file)) {
+        var text = line.trim();
+        if (text.startsWith("!#") && text.slice(2).trim().startsWith("export ")) {
+            var said = text.slice(2).trim().slice(7).split("//")[0].replaceAll(";", "").split(" for ");
+            for (n in said[0].split(",")) {
+                if (n.trim() != "") { list.push({name: n.trim(), audience: (said[1] ?? "").trim()}); }
+            }
+        }
+    }
+    return list;
+}
+
+// {file, sources, read, write}, o {error} si no es un módulo que se pueda servir.
+function describe(path) {
+    var file = absolute(path);
+    if (!fs.exists(file)) { return {error: path + " does not exist"}; }
+    // Antes de compilarlo no se sabe cuál es: con todo, y luego otra vez si es de carpetas.
+    var info = ctl.compile(file, {place: "a module: *"});
+    var computer = info.ok && info.permissions.some(p => p.permission == "computer");
+    if (info.ok && !computer) { info = ctl.compile(file, {place: "a module: " + PLUGINS}); }
+    if (!info.ok) { return {error: path + " does not compile"}; }
+    if (!info.module) { return {error: path + " is not a module (add !# module at the top)"}; }
+    if (info.connects.length > 0) { return {error: path + " connects another module; a module with folders cannot"}; }
+    var found = {file: info.file, sources: info.sources, computer: computer, read: [], write: []};
+    for (p in info.permissions) {
+        if (p.permission == "computer") { continue; }
+        if (p.permission != "files.read" && p.permission != "files.write") {
+            return {error: path + ": the permission " + p.permission + " is only for modules installed in the daemon"};
+        }
+        var at = folder(p.scope, folder_of(info.file));
+        if (at == null) { return {error: path + ": " + p.permission + " needs a folder inside your home or the system, not \"" + p.scope + "\""}; }
+        var list = p.permission == "files.write" ? found.write : found.read;
+        if (!list.includes(at)) { list.push(at); }
+    }
+    return found;
+}
+
+// ¿Es de una app instalada (ctl/app_files.pz)? Se aceptó al instalarla: en su ventana
+// el módulo va dentro del programa, sin límites.
+function installed(file) {
+    var share = env("XDG_DATA_HOME");
+    var apps = (share ? share : env("HOME") + "/.local/share") + "/kintsugi/apps/";
+    return file.startsWith(apps) && file.slice(apps.length).split("/")[1] == "files";
+}
+
+// ¿Está aceptado todo lo que pide?
+function accepted(m) {
+    if (installed(m.file)) { return true; }
+    if (!m.computer && m.read.length + m.write.length == 0) { return true; }
+    var given = allowed()[m.file];
+    if (given == null) { return false; }
+    if (given.computer) { return true; }
+    if (m.computer) { return false; }
+    return m.write.filter(f => !given.write.includes(f)).length == 0 &&
+        m.read.filter(f => !given.read.includes(f) && !given.write.includes(f)).length == 0;
+}
+
+function show(m) {
+    if (m.computer) { console.log("  this computer, without limits: files, programs and settings, everything you can do"); }
+    for (f in m.read) { console.log("  read           " + f); }
+    for (f in m.write) { console.log("  read and change " + f); }
+}
+
+function save(all) {
+    if (fs.mkdir(folder_of(store())) && fs.write(store(), to_json(all))) { return 0; }
+    msg.error("could not write " + store());
+    return 1;
+}
+
+function allow(path, yes) {
+    var m = describe(path);
+    if (m.error) { msg.error(m.error); return 1; }
+    if (accepted(m)) { msg.ok(m.file + " can already be used"); return 0; }
+    console.log(m.file + " wants to use, as you:");
+    show(m);
+    if (!yes) {
+        if (!console.tty("stdin")) { msg.error("answer in a terminal, or add --yes"); return 1; }
+        console.write("Allow it? [y/N] ");
+        var answer = (console.input() ?? "").trim().toLowerCase();
+        if (answer != "y" && answer != "yes") { console.log("Not allowed."); return 1; }
+    }
+    var all = allowed();
+    all[m.file] = {computer: m.computer, read: m.read, write: m.write};
+    var code = save(all);
+    if (code == 0) { msg.ok("allowed"); }
+    return code;
+}
+
+function forget(path) {
+    var all = allowed();
+    var file = absolute(path);
+    if (all[file] == null) { msg.error(path + " was not allowed"); return 1; }
+    return save(all.without(file));
+}
+
+function of_app(path) {
+    // Con un sitio dicho, los módulos de este equipo cuentan como módulos (modules/files.c).
+    var info = env("KINTSUGI_PLACE") ? ctl.compile(absolute(path)) : ctl.compile(absolute(path), {place: "here"});
+    if (!info.ok) { return 1; }
+    for (c in info.connects.filter(c => c.path != "")) {
+        var m = describe(c.path);
+        console.log("module " + c.module);
+        console.log("path " + c.path);
+        if (m.error) {
+            console.log("error " + m.error.replaceAll("\n", " "));
+        } else {
+            for (f in m.sources) { console.log("source " + f); }
+            if (m.computer) { console.log("computer yes"); }
+            for (f in m.read) { console.log("read " + f); }
+            for (f in m.write) { console.log("write " + f); }
+            for (e in exported(m.file)) { if (e.audience == "") { console.log("open " + e.name); } }
+            console.log("accepted " + (accepted(m) ? "yes" : "no"));
+        }
+    }
+    return 0;
+}
+
+// Los archivos que, al cambiar, cambian el programa: los que se leen al compilarlo y los de los
+// módulos que conecta, compilen o no. kintsugi-web y kintsugi-server vuelven a cargar la página con ellos.
+function sources(path, here) {
+    var info = ctl.compile(absolute(path), here ? {place: "here"} : {});
+    var ok = info.ok, all = info.sources ?? [];
+    for (c in (info.connects ?? []).filter(c => c.path != "")) {
+        var m = ctl.compile(c.path, {place: "a module: *"});
+        ok = ok && m.ok;
+        all = all.concat(m.sources ?? [c.path]);
+    }
+    if (info.project) { all.push(info.project); }
+    for (f in all) { console.log("source " + f); }
+    return ok ? 0 : 1;
+}
+
+// El programa que importa el módulo y contesta las llamadas (lib/module_calls.pz).
+function bridge(m, names, mark, public) {
+    var table = names.map(e => to_json(e.name) + ": {get: () => module." + e.name + ", users: " + (e.audience == "users") + "}").join(", ");
+    return "!# import " + to_json(m.file) + " in module\n!# import \"module_calls\" in calls\n" +
+        "calls.run(" + to_json(mark) + ", " + public + ", {" + table + "});\n";
+}
+
+// Lo que se hace aquí, fuera de los límites del módulo: saber quién llama, y las cuentas.
+// ctl.confined lo llama con ("call", quién llama), ("ask", lo que pide accounts) y
+// ("end", null); lo que da se manda al módulo, y lo de "end", delante de su respuesta.
+var caller = {app: "", session: "", user: null, changed: false};
+function enter(token, user) { caller.session = token; caller.user = user; caller.changed = true; }
+function account(order, given) {
+    if (order == "create") { accounts.create(caller.app, given[0], given[1]); return true; }
+    var user = order == "login" ? accounts.check(caller.app, given[0], given[1]) : null;
+    if (order == "login" && user == null) { return false; }
+    if (caller.session != "") { accounts.close(caller.app, caller.session); }
+    enter(user == null ? "" : accounts.open(caller.app, user), user);
+    return true;
+}
+function between(what, text) {
+    if (what == "end") { return caller.changed ? "session " + caller.session + " " : null; }
+    var said = from_json(text);
+    if (what == "call") {
+        var token = said?.session ?? "", app = said?.app ?? "";
+        caller = {app: app, session: token, user: token == "" ? null : accounts.user_of(app, token), changed: false};
+        return to_json(caller.user);
+    }
+    try { return to_json({value: account(said[0], said[1]), user: caller.user}); }
+    catch (e) { return to_json({error: e.message}); }
+}
+
+function serve(path, mark, public) {
+    var m = describe(path);
+    if (m.error) { msg.error(m.error); return 1; }
+    if (!accepted(m)) {
+        msg.error(m.file + " is not allowed yet. Run: kintsugictl module allow " + m.file);
+        return 3;
+    }
+    var names = exported(m.file);
+    if (names.length == 0) { msg.error(path + " exports nothing (add !# export)"); return 1; }
+    for (f in m.write) { if (!fs.is_dir(f)) { fs.mkdir(f); } }
+    for (f in m.read.concat(m.write)) {
+        if (!fs.is_dir(f)) { msg.error("there is no folder " + f); return 1; }
+    }
+    var dir = ctl.temp_dir();
+    if (dir == null) { msg.error("could not create a temporary folder"); return 1; }
+    var base = dir + "/" + m.file.split("/").pop();
+    fs.write(base, bridge(m, names, mark, public));
+    var code = 1;
+    if (ctl.compile(base, {output: base + ".kbc", place: "a module: " + (m.computer ? "*" : PLUGINS)}).ok) {
+        var limits = m.computer ? {} : {plugins: PLUGINS, read: m.read, write: m.write};
+        code = ctl.confined(base + ".kbc", {folder: folder_of(m.file), mark: mark, between: between, ...limits});
+    }
+    for (f in [base, base + ".kbc", base + ".kbc.map", dir]) { fs.remove(f); }
+    return code;
+}
+
+function main(argv) {
+    var order = argv.length > 0 ? argv[0] : null;
+    var file = argv.length > 1 ? argv[1] : null;
+    if (order == "list") {
+        var all = allowed();
+        for (name in all.keys()) { console.log(name); show(all[name]); }
+        return 0;
+    }
+    if (order == null || order == "-h" || order == "--help") { usage(); return order == null ? 1 : 0; }
+    if (!["allow", "forget", "of", "sources", "serve"].includes(order)) { msg.error("module: unknown order \"" + order + "\""); usage(); return 1; }
+    if (file == null) { msg.error("module " + order + ": which file?"); return 1; }
+    if (order == "allow") { return allow(file, argv.includes("--yes")); }
+    if (order == "forget") { return forget(file); }
+    if (order == "of") { return of_app(file); }
+    if (order == "sources") { return sources(file, argv.includes("--here")); }
+    var mark = argv.indexOf("--mark");
+    return serve(file, mark > 0 ? argv[mark + 1] ?? "=" : "=", argv.includes("--public"));
+}
+
+var code = main(args());
+if (code != 0) { exit(code); }

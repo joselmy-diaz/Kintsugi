@@ -1,0 +1,4 @@
+// Un objeto y una función que se guardan el uno al otro: closures, objetos y el recolector de ciclos.
+function f(i) { var o = {n: i, text: "some text that is long enough " + i}; o.get = () => o.n; return o.get(); }
+var i = 0; while (i < 300000) { f(i); i = i + 1; }
+console.log(i);

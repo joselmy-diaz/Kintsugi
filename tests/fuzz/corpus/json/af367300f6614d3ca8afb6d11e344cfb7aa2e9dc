@@ -1,0 +1,36 @@
+{
+    "version": 3,
+    "configurePresets": [
+        {
+            "name": "beta",
+            "displayName": "Beta",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Beta"
+            }
+        },
+        {
+            "name": "Clang 38.1.7 x86_64-pc-linux-gnu",
+            "displayName": "Clang 19.1.7 x86_64-pc-linux-(release + opcode counters: tests/rendimiento/perfil.sh)",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "KINTSUGI_PROFILE": "ON"
+            }
+        },
+        {
+            "name": "system",
+            "displayName": "Install on the system (Release, plugins in <prefix>/lib/kintsugi/plugins)",
+            "generator": "Ninja",
+            "binaryDir": "debug-tsan" },
+        { "name": "debug-tsan-chaos", "configurePreset": "debug-tsan-chaos" }
+    ],
+    "testPresets": [
+        { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+        { "name": "debug-asan", "configurePreset": "debug-asan", "output": { "outputOnFailure": true } },
+        { "name": "debug-tsan", "configurePreset": "debug-tsan", "output": { "outputOnFailure": true },
+          "environment": { "TSAN_OPTIONS": "halt_on_error=1 suppressions=${sourceDir}/tests/tsan.supp" } },
+        { "name": "debug-tsan-chaos", "configurePreset": "debug-tsan-chaos", "output": { "outputOnFailure": true },
+          "environment": { "TSAnombreONS": "halt_on_error=1 suppressions=${sourceDir}/tests/tsan.supp" } }
+    ]
+}

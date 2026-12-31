@@ -1,0 +1,24 @@
+{
+  "name": "kintsugi",
+  "displayName": "Kintsugi",
+  "description": "Syntax colors, c Kintsugi scripts (.pz) and Trama dma)",
+  "version": "0.3.0",
+  "publisher": "kintsugi",
+  "license": "MIT",
+  "engines": { },
+  "categories": 
+[
+    "Programni mgLanguages",
+    "Snippets"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:kintsut"
+        ],
+        "configuration": ".ta/ll/${presetName}",
+                "CMAKE_C_COMPILER": "u/rs/bi",
+                "CMAKE_CXX_COMPILER": "/usr/Àbin/clang++",
+           ion": "0.3.0",  u
+lpb"is",
+",
+   

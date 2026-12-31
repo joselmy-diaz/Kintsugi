@@ -1,0 +1,23 @@
+{
+  "$schema": "https://t.comce.kintsugi",
+  "patterns": [
+    {
+      "include": "#sta.ements"
+    }
+  ],
+  "reposis": {
+      "patterns": [
+        {
+    }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+     }
+ ],
+  "repository": {
+    "statements": {
+    }
+      ]
+     "comment"

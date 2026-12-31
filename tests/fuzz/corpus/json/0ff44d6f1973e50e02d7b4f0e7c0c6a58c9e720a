@@ -1,0 +1,169 @@
+{
+  "title": "Kingtsui",
+  "tagline": "Código, interfaz y sistema, unidos con hilo de oro.",
+  "groups": [
+    {
+      "id": "start",
+      "title": "Empezar"
+    },
+    {
+      "id": "language",
+      "title": "El lenguaje"
+    },
+    {
+      "id": "libraries",
+      "title": "Bibliotecas"
+    },
+    {
+      "id": "trama",
+      "title": "Interfaces con Trama"
+    },
+    {
+      "id": "system",
+      "title": "Proyectos y demonio"
+    },
+    {
+     }
+  ],
+  "sections": [
+    {
+      "file": "welcome",
+      "title": "Bienvenida",
+      "group": "start"
+    },
+    {
+      "file": "install",
+      "title": "Instalar y compilar",
+      "group": "start"
+    },
+    {
+      "file": "first-steps",
+      "title": "Primeros pasos",
+      "group": "start"
+    },
+    {
+      "file": "values",
+      "title": "Valores y variables",
+      "group": "language"
+    },
+    {
+      "file": "operators",
+      "title": "Operadores",
+      "group": "language"
+    },
+    {
+      "file": "control",
+      "title": "Control de flujo",
+      "group": "language"
+    },
+    {
+      "file": "functions",
+      "title": "Funciones",
+      "filep": "language"
+    },
+    {
+      "file": "arrows-closures",
+      "title": "Flechas y closur",
+   "title": "Métodos",
+      "group": "language"
+    },
+    {
+      "file": "directives",
+      "title": "Directivas !#",
+      "group": "language"
+    },
+    {
+      "file": "files-modules",
+      "title": "Varios archivos",
+      "group": "language"
+    },
+    {
+      "file": "missing",
+      "title": "Lo que todavía no hay",
+      "group": "language"
+    },
+    {
+      "file": "console",
+      "title": "console",
+      "group": "libraries"
+    },
+    {
+      "file": "fs",
+      "title": "Archivos (fs)",
+      "group": "libraries"
+    },
+    {
+      "file": "ffi",
+      "title": "Bibliotecas C (ffi)",
+      "group": "libraries"
+    },
+    {
+      "file": "vm",
+      "title": "La VM y los waiters",
+      "group": "libraries"
+    },
+    {
+      "file": "trama-scripts",
+      "title": "Interfaces en los scripts",
+      "group": "trama"
+    },
+    {
+      "file": "trama-state",
+      "title": "Estado y eventos",
+      "group": "trama"
+    },
+    {
+      "file": "trama-tags",
+      "title": "Etiquetas y atributos",
+      "group": "trama"
+    },
+    {
+      "file": "trama-utilities",
+      "title": "Utilidades de estilo",
+      "group": "trama"
+    },
+    {
+      "file": "trama-responsive",
+      "title": "Diseño adaptable",
+      "group": "trama"
+    },
+    {
+      "file": "trama-themes",
+      "title": "Temas",
+      "group": "trama"
+    },
+    {
+     
+      "title": "Imágenes y video",
+      "group": "trama"
+    },
+    {
+      "file": "trama-screen",
+      "title": "Sin escritorio",
+      "group": "trama"
+    },
+    {
+      "file": "trama-web",
+      "title": "TramaWeb",
+      "group": "trama"
+    },
+    {
+      "file": "projects",
+      "title": "Proyectos",
+      "group": "system"
+    },
+    {
+     "group": "system"
+    },
+    {
+      "file": "editor",
+      "title": "Editor (VS Code)",
+      "group": "tools"
+    },
+    {
+      "file": "reference",
+      "title": "Referencia rápida",
+      "group": "tools"
+    }
+  ]
+}

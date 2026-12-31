@@ -1,0 +1,20 @@
+// Varios archivos: !# include pega el archivo; !# import lo carga como módulo.
+!# include "./modulos/saludos.pz"
+!# include "modulos/saludos.pz"
+!# import "./modulos/contador.pz" in mod
+!# import "./modulos/contador.pz" in otro
+!# import "./modulos/contador.pz"
+
+var cuenta = 1;
+function doble(x) { return "mío " + x; }
+
+console.log(saludar("Ana"));
+console.log(mod.doble(4));
+console.log(doble(4));
+console.log(mod.sumar());
+console.log(otro.sumar());
+console.log(contador.sumar());
+console.log(cuenta);
+console.log(mod.usarEtiqueta());
+console.log(mod.Etiqueta({texto: "x", tam: 3}));
+console.log(otro == mod);

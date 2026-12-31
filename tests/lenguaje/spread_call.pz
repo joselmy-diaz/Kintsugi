@@ -1,0 +1,48 @@
+// f(...args): los elementos de un arreglo como argumentos.
+function show(a, b, c) { return [a ?? "-", b ?? "-", c ?? "-"].join(","); }
+var two = [1, 2];
+console.log(show(...two), show(0, ...two), show(...two, 9), show(...two, ...two), show(...[]), show(...two,));
+// Un null delante o dentro no mueve los demás.
+var holes = [1];
+holes.push(null);
+holes.push(3);
+console.log(show(null, ...two), show(...holes));
+// Lo que se pueda recorrer con for.
+console.log(show(..."abc"), show(...{x: 1, y: 2}), show(...3));
+
+// Métodos, objetos, funciones nativas y ?.
+var list = [0];
+list.push(...two, 3, ...[4, 5]);
+console.log(list, math.max(...list), "a-b".replace(...["-", "+"]));
+var o = {f: show, g: null};
+console.log(o.f(...two), o?.f(...two), o.g?.(...two), (x => x * 2)(...two), [7].concat(...[[8], [9]]));
+console.log(show(...two.map(x => math.max(...[x, 5]))));
+
+// En una función, con closures y recursión.
+function apply(f, args) { return f(...args); }
+var base = 10;
+function adder(n) { return (a, b) => a + b + n; }
+console.log(apply(adder(base), two), apply(show, ["x"]));
+function sum(l) {
+    if (l.length == 0) { return 0; }
+    var [h, ...rest] = l;
+    return h + sum(...[rest]);
+}
+console.log(sum([1, 2, 3, 4]));
+
+// Más de 255.
+var many = [];
+for (i in 1000) { many.push(i); }
+var copy = [];
+copy.push(...many);
+console.log(math.max(...many), copy.length, copy[999], show(...many), apply(adder(1), many));
+
+// En un bucle largo (JIT).
+var total = 0;
+for (var k = 0; k < 3000; k++) {
+    var pair = [k, 1];
+    total += apply(adder(0), pair) + math.min(...pair);
+    switch (k % 3) { case 0: total += 1; break; case 1: continue; default: total -= 1; }
+    total += 2;
+}
+console.log(total);

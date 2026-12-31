@@ -1,0 +1,10 @@
+Hola Mundo
+502.6
+21
+vuelta 0
+vuelta 1
+vuelta 2
+dentro de la funcion
+y vale 21
+Zoro 21
+Capitán

@@ -1,0 +1,4 @@
+dir/./a
+dir//b
+/etc/passwd
+dir/../../outside

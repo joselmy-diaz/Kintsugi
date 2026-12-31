@@ -1,0 +1,1323 @@
+// Las órdenes del demonio de Kintsugi (kintsugid) en kintsugictl: ver sus
+// scripts, instalarlos y quitarlos, sus permisos, su memoria y los tokens
+// remotos (kintsugictl status, kintsugictl daemon install...). Va compilado
+// dentro de kintsugictl y solo se carga cuando se pide una de estas órdenes
+// (ctl.pz lo pide con ctl.daemon). Lo nativo (el protocolo del demonio, el
+// ayudante con root y polkit) está en el plugin admin.
+!# import "admin"
+!# import "fs"
+!# import "qr" in qr
+!# import "./menu.pz" in menu
+!# import "./app_files.pz" in app_files
+!# import "./changes.pz" in changes
+
+var OK = 0;
+var FAIL = 1;
+var NO_DAEMON = 2;
+
+// ============================================================================
+// Mensajes y terminal
+// ============================================================================
+
+var no_color = env("NO_COLOR");
+var color_out = console.tty("stdout") && !no_color;
+var color_err = console.tty("stderr") && !no_color;
+var CODES = {bold: "1", dim: "2", red: "31", green: "32", yellow: "33", blue: "34", cyan: "36", gray: "90"};
+
+function paint(text, c) { return color_out ? "\e[" + CODES[c] + "m" + text + "\e[0m" : text; }
+function paint_err(text, c) { return color_err ? "\e[" + CODES[c] + "m" + text + "\e[0m" : text; }
+function ok_msg(text) { console.log(paint("✔", "green") + " " + text); }
+function info_msg(text) { console.log(paint("ℹ", "cyan") + " " + text); }
+function error_msg(text) { console.stderr(paint_err("✖", "red") + " " + text); }
+function warn_msg(text) { console.stderr(paint_err("⚠", "yellow") + " " + text); }
+
+// `text` en `width` columnas: recorta con "…" o rellena con espacios.
+function cell(text, width) {
+    var t = text == null ? "" : "" + text;
+    if (width <= 0) { return ""; }
+    if (t.length <= width) { return t + " ".repeat(width - t.length); }
+    return t.slice(0, width - 1) + "…";
+}
+
+// Como cell, sin rellenar.
+function clip(text, width) {
+    var t = text == null ? "" : "" + text;
+    return t.length <= width ? t : t.slice(0, width - 1) + "…";
+}
+
+function pad2(n) { return n < 10 ? "0" + n : "" + n; }
+
+// "45 s", "3 min 05 s", "2 h 14 min", "3 d 4 h".
+function duration(s) {
+    if (s < 0) { s = 0; }
+    s = math.floor(s);
+    if (s < 60) { return s + " s"; }
+    if (s < 3600) { return math.floor(s / 60) + " min " + pad2(s % 60) + " s"; }
+    if (s < 86400) { return math.floor(s / 3600) + " h " + pad2(math.floor((s % 3600) / 60)) + " min"; }
+    return math.floor(s / 86400) + " d " + math.floor((s % 86400) / 3600) + " h";
+}
+
+// "340 ms", "1,2 s", "2 min 10 s".
+function time_ms(ms) {
+    if (ms < 1000) { return ms.toFixed(0) + " ms"; }
+    if (ms < 60000) { return (ms / 1000).toFixed(1).replace(".", ",") + " s"; }
+    var s = math.floor(ms / 1000);
+    return math.floor(s / 60) + " min " + pad2(s % 60) + " s";
+}
+
+// "2026-12-18 10:00" (hora local).
+function when(t) {
+    var d = date(t);
+    return d.year + "-" + pad2(d.month) + "-" + pad2(d.day) + " " + pad2(d.hour) + ":" + pad2(d.minute);
+}
+
+function permission_line(mark, c, p) {
+    var info = admin.permission(p.permission, p.scope, p.permission == "admin");
+    var text = info.ok ? info.description : p.permission;
+    console.log("     " + paint(mark, c) + " " + cell(text, 31) + p.scope);
+}
+
+function permissions_text(list) {
+    if (!list) { return ""; }
+    return list.map(p => p.permission + (p.scope ? " " + p.scope : "")).join(" · ");
+}
+
+function same_permission(a, b) { return a.permission == b.permission && a.scope == b.scope; }
+function contains(list, p) { return list.some(q => same_permission(q, p)); }
+
+function confirm(question, yes) {
+    if (yes) { return true; }
+    if (!console.tty("stdin")) {
+        error_msg("No terminal to confirm: use --yes");
+        return false;
+    }
+    console.write("   " + question + " [y/N] ");
+    var answer = console.input();
+    if (answer == null) { return false; }
+    var a = answer.trim().toLowerCase();
+    return a.startsWith("y");
+}
+
+// ============================================================================
+// Argumentos
+// ============================================================================
+
+var argv = args();
+
+function has(options) { return argv.slice(1).some(a => options.includes(a)); }
+
+function value_of(option) {
+    for (var i = 1; i + 1 < argv.length; i += 1) {
+        if (argv[i] == option) { return argv[i + 1]; }
+    }
+    return null;
+}
+
+// Las opciones de cada orden. Una que no existe no se salta: install con un
+// --no-permissions mal escrito daría los permisos. (Lo que va detrás de run es de la app.)
+var OPTIONS = {
+    status: ["--live", "-v", "--json"], logs: ["-f", "--follow", "-n", "--json"],
+    install: ["--name", "--no-permissions", "--yes", "-y"], remove: ["--yes", "-y"],
+    reload: [], stop: [], start: [], shutdown: [], permissions: ["--json"], memory: ["--json"],
+    remote: ["--allow", "--group", "--expires", "--yes", "-y", "--json", "--help", "-h", "--count", "--off"]
+};
+
+// La primera opción que la orden no tiene, o null.
+function unknown_option(order) {
+    var known = OPTIONS[order];
+    if (known == null) { return null; }
+    for (var i = 1; i < argv.length; i += 1) {
+        var a = argv[i];
+        if (["-n", "--name", "--allow", "--group", "--expires", "--count"].includes(a) && known.includes(a)) { i += 1; }   // y su valor
+        else if (a.startsWith("-") && a != "-" && !known.includes(a)) { return a; }
+    }
+    return null;
+}
+
+// El argumento n que no es una opción, desde argv[from].
+function positional(from, n) {
+    var seen = 0;
+    for (var i = from; i < argv.length; i += 1) {
+        var a = argv[i];
+        if (a.startsWith("-")) {
+            if (a == "-n" || a == "--name") { i += 1; }
+        } else {
+            if (seen == n) { return a; }
+            seen += 1;
+        }
+    }
+    return null;
+}
+
+// ============================================================================
+// El demonio
+// ============================================================================
+
+var code = OK;
+var agent_on = false;
+
+// polkit preguntará la contraseña en esta terminal.
+function agent() {
+    if (!agent_on) {
+        admin.agent(true);
+        agent_on = true;
+    }
+}
+
+// Una orden del protocolo. null si falló (el error ya se mostró y `code` dice
+// por qué: FAIL, o NO_DAEMON si el demonio no está).
+function ask(line, options) {
+    var r = admin.request(line, options);
+    if (r == null) {
+        code = FAIL;
+        return null;
+    }
+    if (!r.ok) {
+        error_msg(r.error ? r.error : "the daemon could not do it");
+        if (r.code == "denied") {
+            console.stderr("  " + paint_err("This needs polkit authorization (the password).", "gray"));
+        }
+        code = r.unavailable ? NO_DAEMON : FAIL;
+        return null;
+    }
+    return r;
+}
+
+function test_mode() { return admin.paths().test; }
+
+// El resultado del ayudante con root. what: "installed", "removed"...
+function helper_result(r, what) {
+    if (r == null) { return FAIL; }
+    if (r.code == 0) { return OK; }
+    if (!test_mode() && (r.code == 126 || r.code == 127)) {
+        error_msg("Authorization was not granted: nothing was " + what);
+    } else {
+        error_msg("Could not finish (code " + r.code + "): nothing was " + what);
+    }
+    return FAIL;
+}
+
+// ============================================================================
+// status
+// ============================================================================
+
+var STATES = {
+    running: ["●", "green", "running"], waiting: ["◐", "yellow", "waiting"],
+    serving: ["◆", "cyan", "serving"], app: ["▣", "cyan", "app (run)"],
+    error: ["✖", "red", "error"], invalid_token: ["✖", "red", "invalid token"],
+    stopped: ["○", "gray", "stopped"], finished: ["○", "gray", "finished"]
+};
+
+function look(state) {
+    var s = STATES[state];
+    return s ? s : ["?", "gray", state ? state : ""];
+}
+
+// Las líneas del estado. selected: fila marcada en --live (-1 ninguna).
+function status_lines(r, selected, live) {
+    // En --live se pinta aunque los colores dependan de la terminal.
+    var p = (text, c) => (color_out || live) ? "\e[" + CODES[c] + "m" + text + "\e[0m" : text;
+    var lines = [];
+    var scripts = r.scripts ? r.scripts : [];
+    var n = scripts.length;
+    var keys = r.keys ? r.keys : 0;
+    lines.push(p("●", "green") + " " + p("kintsugi", "bold") + "  running · " + duration(r.uptime_s ? r.uptime_s : 0) +
+               " · PID " + r.pid + " · " + n + " script" + (n == 1 ? "" : "s") + " · " + keys + " key" +
+               (keys == 1 ? "" : "s"));
+    lines.push("");
+    if (n == 0) {
+        lines.push("  No scripts installed. Install one with: " + p("kintsugictl install file.pz", "bold"));
+    } else {
+        var width = console.width();
+        var w = 6;
+        for (s in scripts) { if (s.name && s.name.length > w) { w = s.name.length; } }
+        if (w > 24) { w = 24; }
+        var with_cpu = width >= w + 60;
+        lines.push("  " + p(cell("SCRIPT", w + 2) + cell("STATE", 18) + cell("UPTIME", 14) + cell("RESTARTS", 11) +
+                            (with_cpu ? "CPU" : ""), "dim"));
+        for (var i = 0; i < n; i += 1) {
+            var s = scripts[i];
+            var a = look(s.state);
+            var marked = i == selected;
+            var row = marked ? "› " + p(cell(s.name, w + 2), "bold") : "  " + cell(s.name, w + 2);
+            row = row + p(cell(a[0] + " " + a[2], 18), a[1]);
+            row = row + cell(type(s.uptime_s) == "number" ? duration(s.uptime_s) : "—", 14);
+            row = row + cell("" + (s.restarts ? s.restarts : 0), 11);
+            if (with_cpu) { row = row + (type(s.cpu_ms) == "number" ? time_ms(s.cpu_ms) : "—"); }
+            lines.push(row);
+            var detail = s.error ? s.error : s.reason;
+            if (detail) {
+                var extra = type(s.restart_in_s) == "number" ? " (restarting in " + s.restart_in_s + " s)" : "";
+                var room = width - w - 8 > 20 ? width - w - 8 : 20;
+                lines.push("  " + " ".repeat(w + 2) + p("└ " + clip(detail, room) + extra, "red"));
+            }
+        }
+    }
+    var connections = r.connections ? r.connections : [];
+    if (connections.length > 0) {
+        lines.push("");
+        lines.push("  " + p("Not installed, with temporary permissions:", "dim"));
+        for (c in connections) {
+            var script = c.script ? c.script.split("/").pop() : "?";
+            lines.push("  " + p("◌", "cyan") + " " + script + " (PID " + c.pid + ")  " + permissions_text(c.permissions));
+        }
+    }
+    return lines;
+}
+
+function errors_hint(r) {
+    for (s in (r.scripts ? r.scripts : [])) {
+        if (s.state == "error" || s.state == "invalid_token") {
+            console.log("\n" + paint("kintsugictl logs " + s.name, "bold") + "   to see what happened");
+            return;
+        }
+    }
+}
+
+function status() {
+    if (has(["--live", "-v"])) { return status_live(); }
+    agent();
+    var r = ask("status");
+    if (r == null) { return code; }
+    if (has(["--json"])) {
+        console.log(to_json(r));
+    } else {
+        for (l in status_lines(r, -1, false)) { console.log(l); }
+        errors_hint(r);
+    }
+    return OK;
+}
+
+// status --live: se redibuja cada segundo; flechas, r, d, l y q.
+function status_live() {
+    if (!console.tty("stdin") || !console.tty("stdout")) {
+        error_msg("--live needs a terminal");
+        return FAIL;
+    }
+    agent();
+    var selected = 0;
+    var show_logs = false;
+    var notice = "";
+    var result = OK;
+    console.raw(true);
+    console.write("\e[?1049h\e[?25l");
+    var running = true;
+    while (running) {
+        var r = admin.request("status");
+        if (r == null || !r.ok) {
+            result = r && r.unavailable ? NO_DAEMON : FAIL;
+            notice = r ? r.error : "the daemon could not do it";
+            running = false;
+        } else {
+            var scripts = r.scripts ? r.scripts : [];
+            if (selected >= scripts.length) { selected = scripts.length - 1; }
+            if (selected < 0) { selected = 0; }
+            var chosen = scripts.length > 0 ? scripts[selected].name : null;
+            var screen = "\e[H" + status_lines(r, scripts.length > 0 ? selected : -1, true).join("\e[K\n") + "\e[K\n";
+            if (show_logs && chosen) {
+                var logs = admin.request("logs " + chosen + " 10");
+                screen = screen + "\e[K\n  \e[2mLogs of " + chosen + "\e[0m\e[K\n";
+                var lines = logs && logs.ok && logs.lines ? logs.lines : [];
+                for (l in lines) { screen = screen + "  " + clip(l, console.width() - 4) + "\e[K\n"; }
+            }
+            screen = screen + "\e[K\n  \e[33m" + notice + "\e[0m\e[K\n";
+            screen = screen + "  \e[2m↑↓ select · r reload · d stop · l logs · q quit\e[0m\e[K\e[J";
+            console.write(screen);
+            var key = console.key(1);
+            if (key == "q" || key == "Q" || key == "escape") {
+                running = false;
+            } else if (key == "up") {
+                selected -= 1;
+            } else if (key == "down") {
+                selected += 1;
+            } else if (key == "l") {
+                show_logs = !show_logs;
+            } else if ((key == "r" || key == "d") && chosen) {
+                var order = key == "r" ? "reload" : "stop";
+                // polkit puede pedir la contraseña: terminal normal mientras tanto.
+                console.raw(false);
+                var done = admin.request(order + " " + chosen);
+                notice = order + " " + chosen + ": " + (done && done.ok ? "done" : "failed");
+                console.raw(true);
+            }
+        }
+    }
+    console.raw(false);
+    console.write("\e[?25h\e[?1049l");
+    if (result != OK) { error_msg(notice); }
+    return result;
+}
+
+// ============================================================================
+// logs y control (reload, stop, start, shutdown)
+// ============================================================================
+
+function log_line(line) {
+    if (line.includes("[ERROR]")) { console.log(paint(line, "red")); }
+    else if (line.includes("[WARN]")) { console.log(paint(line, "yellow")); }
+    else { console.log(line); }
+}
+
+function logs() {
+    var name = positional(1, 0);
+    if (!name) { name = "daemon"; }
+    agent();
+    if (has(["-f", "--follow"])) {
+        var f = admin.follow(name);
+        if (f && !f.ok) {
+            error_msg(f.error ? f.error : "the daemon could not do it");
+            return f.unavailable ? NO_DAEMON : FAIL;
+        }
+        return OK;
+    }
+    var n = value_of("-n");
+    var r = ask("logs " + name + " " + (n ? n : "50"));
+    if (r == null) { return code; }
+    if (has(["--json"])) {
+        console.log(to_json(r));
+        return OK;
+    }
+    var lines = r.lines ? r.lines : [];
+    if (lines.length == 0) { info_msg(name + " has not written anything yet"); }
+    for (l in lines) { log_line(l); }
+    return OK;
+}
+
+// order: reload, stop, start o shutdown (la del protocolo).
+function control(order, name) {
+    if (!name) {
+        error_msg("usage: kintsugictl " + order + " NAME");
+        return FAIL;
+    }
+    if (order == "start" || order == "reload") { refresh(name); }
+    agent();
+    var r = ask(order + " " + name);
+    if (r == null) { return code; }
+    if (order == "shutdown") { ok_msg("The daemon is stopping"); }
+    else if (order == "stop") { ok_msg(name + " stopped"); }
+    else if (order == "start") { ok_msg(name + " started"); }
+    else { ok_msg(name + " reloaded"); }
+    return OK;
+}
+
+// ============================================================================
+// install y remove
+// ============================================================================
+
+var installing = [];   // archivos ya instalados (o en curso) en esta orden
+
+// Los permisos como los pide kintsugi-installer: PERMISO ALCANCE ("-" es sin alcance).
+function helper_permissions(list) {
+    return list.map(p => [p.permission, p.scope ? p.scope : "-"]).flat();
+}
+
+function absolute(path) { return path.startsWith("/") ? path : fs.cwd() + "/" + path; }
+
+function temporary_kbc() {
+    var dir = env("TMPDIR") ? env("TMPDIR") : "/tmp";
+    return dir + "/kintsugi-install-" + time() + "-" + math.floor(math.random() * 1000000000) + ".kbc";
+}
+
+// Tras instalar: cómo quedó en el demonio.
+function state_after_install(name) {
+    var first = admin.request("status", {timeout: 1});
+    if (first == null || !first.ok) {
+        if (first && first.unavailable) {
+            info_msg("The daemon is not running: " + name + " will run when it starts (sudo dinitctl start kintsugi)");
+        }
+        return;
+    }
+    var r = first;
+    for (var attempt = 0; attempt < 20; attempt += 1) {
+        if (attempt > 0) {
+            await wait(0.15);
+            r = admin.request("status", {timeout: 3});
+            if (r == null || !r.ok) { return; }
+        }
+        var s = (r.scripts ? r.scripts : []).find(x => x.name == name);
+        if (s) {
+            var a = look(s.state);
+            var detail = s.error ? s.error : s.reason;
+            console.log("   " + paint(a[0] + " " + a[2], a[1]) + (detail ? ": " + detail : ""));
+            return;
+        }
+    }
+}
+
+// Los permisos que pide, como los guarda su token: {list}, o {error}.
+function wanted_permissions(info, no_permissions) {
+    var list = [];
+    for (p in (no_permissions ? [] : info.permissions)) {
+        var check = admin.permission(p.permission, p.scope);
+        if (!check.ok) { return {error: "!# permission " + p.permission + " \"" + p.scope + "\": " + check.error}; }
+        list.push({permission: check.permission, scope: p.scope == "*" && check.permission == "scripts.view" ? "" : p.scope});
+    }
+    return {list: list};
+}
+
+// Por qué no se puede instalar lo que se compiló, o null.
+function refusal(info, file, base, used_by) {
+    if (info.app && info.module) { return file + " has both  !# app  and  !# module : a script is one or the other"; }
+    // El demonio lee las directivas del .pz, no lo que dijo el compilador: si no
+    // entienden lo mismo, una app acabaría corriendo en el demonio.
+    var said = admin.directives(info.file);
+    if (said == null || said.unknown != "" || said.app != info.app || said.module != info.module) {
+        return base + ": the daemon cannot tell if this is an app, a module or a script. Write  !# app  and  !# module  " +
+               "at the start of their own line, and no line of a text or a comment starting with  !#";
+    }
+    if (info.app && used_by) { return used_by + " connects " + base + ", which is an app (!# app), not a module"; }
+    if (used_by && !info.module) {
+        return used_by + " connects " + base + " as a module, but it has no  !# module  (and !# export ...)";
+    }
+    if (info.module && info.people) {
+        return base + " has accounts or  !# export ... for : that is for the modules of an app (kintsugictl module); in the daemon there are no accounts";
+    }
+    var bad_icon = info.app && info.icon ? menu.check_icon(info.icon) : null;
+    if (bad_icon) { return "!# icon (" + info.project + "): " + bad_icon; }
+    var bad_files = info.app ? app_files.check(info.project, info.files) : null;
+    return bad_files ? "!# files (" + info.project + "): " + bad_files : null;
+}
+
+// Lo que se va a instalar. before: los permisos que tenía, o null si no estaba.
+// true si los permisos cambian (o es la primera vez).
+function show_install(name, info, base, wanted, before, used_by) {
+    var had = before ? before : [];
+    var title = (before ? "Reinstall" : "Install") + " " + (used_by ? "module " : (info.app ? "app " : "")) + base;
+    var line = "\n📦 " + paint(title, "bold");
+    if (name != base) { line = line + "  " + paint("(as \"" + name + "\")", "gray"); }
+    if (used_by) { line = line + "  " + paint("(connected by " + used_by + ")", "gray"); }
+    if (info.project) { line = line + "\n   " + paint("Project: " + info.project, "gray"); }
+    console.log(line + "\n");
+    var change = !before || wanted.some(p => !contains(had, p)) || had.some(p => !contains(wanted, p));
+    if (wanted.length == 0 && had.length == 0) {
+        console.log("   This script asks for no permissions: it can only use its own keys (" + name + ".*).");
+    } else if (!before) {
+        console.log("   This script asks for these permissions:");
+        for (p in wanted) { permission_line("●", "cyan", p); }
+    } else if (change) {
+        console.log("   The permissions change:");
+        for (p in wanted) {
+            var same = contains(had, p);
+            permission_line(same ? "●" : "+", same ? "cyan" : "green", p);
+        }
+        for (p in had) { if (!contains(wanted, p)) { permission_line("−", "red", p); } }
+    } else {
+        console.log("   The permissions do not change.");
+    }
+    if (wanted.length > 0 && change) {
+        console.log("\n   They will be saved in its token and stay valid as long as the script does not change.");
+    }
+    var paths = admin.paths();
+    if (!paths.test && !paths.root) { console.log("   The administrator password is needed."); }
+    console.log("");
+    return change;
+}
+
+// Lo que se hace en la sesión de quien instala cuando ya está en el demonio.
+function after_install(name, info, taken, existed) {
+    var result = OK;
+    ok_msg((existed ? "Reinstalled " : "Installed ") + name);
+    if (!changes.save(name, taken)) { warn_msg("could not save what " + name + " was installed from: its changes will not be noticed"); }
+    if (info.app) {
+        if (!app_files.add(name, info.project, info.file, info.files, info.sources)) {
+            error_msg("could not copy the files of " + name + " (!# files): it may not open. Install it again");
+            result = FAIL;
+        }
+        if (menu.add(name, info)) { console.log("   It is in the applications menu"); }
+        else { warn_msg("could not add " + name + " to the applications menu"); }
+        console.log("   Open it with: " + paint("kintsugictl run " + name, "bold"));
+        return result;
+    }
+    if (existed) {   // antes podía ser una app
+        menu.remove(name);
+        app_files.remove(name);
+    }
+    state_after_install(name);
+    return result;
+}
+
+// used_by: el programa que conecta este archivo como módulo (null si se
+// instala por sí mismo). yes: true no pregunta nada; IF_SAME solo pregunta si
+// cambian los permisos, y no reinstala los módulos que siguen igual.
+var IF_SAME = "if-same";
+function install_file(file, given, no_permissions, yes, used_by) {
+    if (!file.endsWith(".pz")) {
+        error_msg(file + " is not a .pz script");
+        return FAIL;
+    }
+    var path = absolute(file);
+    if (!fs.exists(path)) {
+        error_msg(file + ": No such file or directory");
+        return FAIL;
+    }
+    if (installing.includes(path)) { return OK; }
+    installing.push(path);
+    var name = given ? given : menu.name_of_file(path);
+    if (!admin.valid_name(name)) {
+        error_msg("\"" + name + "\" is not a valid name (lowercase letters, digits, '_' and '-'). Choose another with --name");
+        return FAIL;
+    }
+    if (admin.reserved_name(name)) {
+        error_msg("\"" + name + "\" is a reserved name. Choose another with --name");
+        return FAIL;
+    }
+    if (yes == IF_SAME && used_by && changes.same(name, path)) { return OK; }
+    // Compilar (como el usuario, antes de pedir nada). El .kbc y su .map se
+    // borran siempre aquí, acabe como acabe lo demás.
+    var kbc = temporary_kbc();
+    var info = ctl.compile(path, {output: kbc});
+    var result = FAIL;
+    if (info.ok) { result = install_compiled(kbc, info, {file: file, name: name, given: given, no_permissions: no_permissions, yes: yes, used_by: used_by}); }
+    else { error_msg(file + " has errors: not installed"); }
+    fs.remove(kbc);
+    fs.remove(kbc + ".map");
+    return result;
+}
+
+// o: lo que recibió install_file, y el nombre que sale del archivo.
+function install_compiled(kbc, info, o) {
+    var name = !o.given && info.app ? menu.name_of_app(absolute(o.file), info.title) : o.name;
+    var taken = changes.take(info, o.no_permissions);   // ya: mientras se pregunta pueden cambiar
+    var base = info.file.split("/").pop();
+    var asked = wanted_permissions(info, o.no_permissions);
+    var bad = asked.error ? asked.error : refusal(info, o.file, base, o.used_by);
+    if (bad) {
+        error_msg(bad);
+        return FAIL;
+    }
+    // Antes que el programa, los módulos que conecta (!# connect "./x.pz").
+    for (c in info.connects) {
+        if (!c.path || c.path == info.file) { continue; }
+        var r = install_file(c.path, null, o.no_permissions, o.yes, base);
+        if (r != OK) {
+            error_msg(base + " was not installed: one of its modules could not be installed");
+            return r;
+        }
+    }
+    var wanted = asked.list;
+    var before = admin.installed_permissions(name);
+    var existed = before != null;
+    var change = show_install(name, info, base, wanted, before, o.used_by);
+    var question = change && wanted.length > 0 ? "Grant these permissions and install?" : (existed ? "Reinstall?" : "Install?");
+    if (!confirm(question, o.yes == true || (o.yes == IF_SAME && !change))) {
+        console.log("   Nothing was installed.");
+        return FAIL;
+    }
+    var result = helper_result(admin.installer(["install", name].concat(helper_permissions(wanted)), {pz: info.file, kbc: kbc}), "installed");
+    return result == OK ? after_install(name, info, taken, existed) : result;
+}
+
+// Con !# dev en su project.pz: si los archivos de un programa instalado
+// cambiaron, lo dice y, según el modo, lo reinstala. Si no se puede o no se
+// quiere, sigue valiendo lo instalado.
+function refresh(name) {
+    if (!admin.valid_name(name) || admin.installed_permissions(name) == null) { return; }
+    var c = changes.check(name);
+    if (c == null) { return; }
+    var root = c.file.slice(0, c.file.length - c.file.split("/").pop().length);
+    var shown = c.changed.slice(0, 3).map(p => p.startsWith(root) ? p.slice(root.length) : p).join(", ");
+    if (c.changed.length > 3) { shown = shown + " and " + (c.changed.length - 3) + " more"; }
+    warn_msg(name + " changed since it was installed: " + shown);
+    var interactive = console.tty("stdin");
+    if (c.mode == "warn" || (c.mode == "ask" && !interactive)) {
+        console.stderr("  Reinstall it with: kintsugictl install " + c.file + (name == menu.name_of_file(c.file) && name != "main" ? "" : " --name " + name));
+        return;
+    }
+    if (c.mode == "ask" && !confirm("Reinstall it?", false)) { return; }
+    if (install_file(c.file, name, c.no_permissions, IF_SAME, null) != OK) {
+        warn_msg("Using the version of " + name + " that was already installed");
+    }
+}
+
+function install() {
+    var file = positional(1, 0);
+    if (!file) {
+        error_msg("usage: kintsugictl install FILE.pz [--name NAME] [--no-permissions] [--yes]");
+        return FAIL;
+    }
+    return install_file(file, value_of("--name"), has(["--no-permissions"]),
+                        has(["--yes", "-y"]), null);
+}
+
+function remove_script() {
+    var name = positional(1, 0);
+    if (!name || !admin.valid_name(name)) {
+        error_msg("usage: kintsugictl remove NAME [--yes]");
+        return FAIL;
+    }
+    if (admin.installed_permissions(name) == null) {
+        error_msg("there is no installed script called \"" + name + "\"");
+        return FAIL;
+    }
+    if (!confirm("Remove " + name + "? It will be stopped and its files deleted.", has(["--yes", "-y"]))) {
+        return FAIL;
+    }
+    var status = admin.request("status", {timeout: 1});   // antes: después ya no está
+    var known = status && status.ok ? status.scripts.find(s => s.name == name) : null;
+    var result = helper_result(admin.installer(["remove", name]), "removed");
+    if (result == OK) {
+        ok_msg(name + " removed");
+        if (known && known.state == "invalid_token") {
+            warn_msg("The token of " + name + " was not valid: if it was a module, the data it saved was kept " +
+                     "(where: kintsugictl logs daemon)");
+        }
+        changes.save(name, null);
+        if (!menu.remove(name)) { warn_msg("could not remove " + name + " from the applications menu"); }
+        if (!app_files.remove(name)) { warn_msg("could not delete all the files of " + name); }
+    }
+    return result;
+}
+
+// ============================================================================
+// run: las apps instaladas (!# app), en esta terminal
+// ============================================================================
+
+function run_app() {
+    // NAME#/notes/3: por dónde empieza (KINTSUGI_ROUTE).
+    var asked = positional(1, 0);
+    var at_route = asked ? asked.indexOf("#/") : -1;
+    var name = at_route > 0 ? asked.slice(0, at_route) : asked;
+    if (!name) {
+        var dir = admin.paths().scripts;
+        var entries = fs.list(dir);
+        var apps = (entries ? entries : []).filter(e => !e.dir && e.name.endsWith(".pz"))
+            .filter(e => { var said = admin.directives(dir + "/" + e.name); return said != null && said.app; })
+            .map(e => e.name.slice(0, e.name.length - 3));
+        if (apps.length == 0) {
+            console.log("No apps are installed. An app is a script with  !# app  installed with:\n" +
+                        "  kintsugictl install FILE.pz");
+        } else {
+            console.log("Installed apps:");
+            for (a in apps) { console.log("  " + paint(a, "bold")); }
+            console.log("\nOpen one with: kintsugictl run NAME");
+        }
+        return OK;
+    }
+    if (!admin.valid_name(name)) {
+        error_msg("usage: kintsugictl run NAME[#/ROUTE]   (NAME of an installed app; see: kintsugictl run)");
+        return FAIL;
+    }
+    refresh(name);
+    // Lo que va detrás del nombre son los argumentos de la app: args().
+    var at = argv.indexOf(asked);
+    admin.run_app(name, argv.slice(at + 1), app_files.folder(name), at_route > 0 ? asked.slice(at_route + 1) : null);   // no vuelve si pudo
+    return FAIL;
+}
+
+// ============================================================================
+// permissions
+// ============================================================================
+
+function sign_permissions(name, list) {
+    return helper_result(admin.installer(["permissions", name].concat(helper_permissions(list))), "changed");
+}
+
+function grant_revoke(grant) {
+    var name = positional(2, 0);
+    var permission = positional(2, 1);
+    var scope = positional(2, 2);
+    if (!name || (grant && !permission)) {
+        error_msg(grant ? "usage: kintsugictl permissions grant NAME PERMISSION [SCOPE]"
+                        : "usage: kintsugictl permissions revoke NAME [PERMISSION [SCOPE]]");
+        return FAIL;
+    }
+    if (!scope) { scope = ""; }
+    if (permission) {
+        var check = admin.permission(permission, scope);
+        if (!check.ok) {
+            error_msg(check.error);
+            return FAIL;
+        }
+        permission = check.permission;
+    }
+    var list = admin.installed_permissions(name);
+    if (list == null) {
+        error_msg("there is no installed script called \"" + name + "\"");
+        return FAIL;
+    }
+    var one = {permission: permission, scope: scope};
+    if (grant) {
+        if (contains(list, one)) {
+            info_msg(name + " already has that permission");
+            return OK;
+        }
+        list.push(one);
+    } else {
+        var kept = list.filter(p => !(!permission || (p.permission == permission && (scope == "" || p.scope == scope))));
+        if (kept.length == list.length) {
+            info_msg(name + " did not have that permission");
+            return OK;
+        }
+        list = kept;
+    }
+    var result = sign_permissions(name, list);
+    if (result == OK) {
+        ok_msg("Permissions of " + name + " updated (token signed again):");
+        if (list.length == 0) { console.log("     (none)"); }
+        for (p in list) { permission_line("●", "cyan", p); }
+    }
+    return result;
+}
+
+function list_permissions(only_verify) {
+    var filter = only_verify ? null : positional(1, 0);
+    agent();
+    var r = ask("permissions");
+    if (r == null) { return code; }
+    if (has(["--json"])) {
+        console.log(to_json(r));
+        return OK;
+    }
+    var installed = r.installed ? r.installed : [];
+    var temporary = r.temporary ? r.temporary : [];
+    if (filter) {
+        var s = installed.find(x => x.name == filter);
+        if (!s) {
+            error_msg("there is no installed script called \"" + filter + "\"");
+            return FAIL;
+        }
+        console.log(paint(s.name, "bold"));
+        if (s.token == "valid") {
+            console.log("  Token:       " + paint("✔ valid", "green") + " (serial " + s.serial + ")");
+        } else {
+            console.log("  Token:       " + paint("✖ invalid", "red") + ": " + (s.reason ? s.reason : ""));
+        }
+        if (s.installed) { console.log("  Installed:   " + s.installed + " by " + (s.by ? s.by : "?")); }
+        var ps = s.permissions ? s.permissions : [];
+        console.log("  Permissions:" + (ps.length > 0 ? "" : " none (only its own keys)"));
+        for (p in ps) { permission_line("●", "cyan", {permission: p.permission, scope: p.scope ? p.scope : ""}); }
+        return OK;
+    }
+    if (installed.length == 0 && temporary.length == 0) {
+        console.log("No installed scripts and no temporary permissions.");
+        return OK;
+    }
+    var w = 8;
+    for (s in installed) { if (s.name && s.name.length > w) { w = s.name.length; } }
+    if (w > 24) { w = 24; }
+    console.log("  " + paint(cell("SCRIPT", w + 2) + cell("TOKEN", 14) + "PERMISSIONS", "dim"));
+    var bad = 0;
+    for (s in installed) {
+        var valid = s.token == "valid";
+        if (!valid) { bad += 1; }
+        if (!(only_verify && valid)) {
+            var text = valid ? permissions_text(s.permissions) : (s.reason ? s.reason : "");
+            console.log("  " + cell(s.name, w + 2) + paint(cell(valid ? "✔ valid" : "✖ invalid", 14), valid ? "green" : "red") +
+                        (valid && text == "" ? "—" : text));
+        }
+    }
+    if (!only_verify) {
+        for (t in temporary) {
+            var script = t.script ? t.script.split("/").pop() : "?";
+            console.log("  " + cell(script, w + 2) + paint(cell("◌ temporary", 14), "cyan") + permissions_text(t.permissions) +
+                        "   " + paint("(PID " + t.pid + ", until it finishes)", "gray"));
+        }
+    }
+    if (only_verify) {
+        if (bad == 0) { ok_msg("All tokens are valid (" + installed.length + ")"); }
+        else { console.log("\n" + bad + " invalid token" + (bad == 1 ? "" : "s") + ": install those scripts again with kintsugictl install"); }
+    }
+    return bad > 0 ? FAIL : OK;
+}
+
+function permissions() {
+    var sub = argv.length > 1 ? argv[1] : null;
+    if (sub == "grant") { return grant_revoke(true); }
+    if (sub == "revoke") { return grant_revoke(false); }
+    if (sub == "verify") { return list_permissions(true); }
+    return list_permissions(false);
+}
+
+// ============================================================================
+// memory: la memoria de las VMs del demonio (polkit, org.kintsugi.memory)
+// ============================================================================
+
+function short_value(v, max) {
+    var t = to_json(v);
+    return t.length + 1 > max && max > 4 ? t.slice(0, max - 4) + "..." : t;
+}
+
+function memory_summary(r) {
+    var scripts = r.scripts ? r.scripts : [];
+    console.log(paint("Scripts", "bold"));
+    if (scripts.length == 0) { console.log("  " + paint("(none installed)", "gray")); }
+    for (s in scripts) {
+        console.log("  " + paint(cell(s.name ? s.name : "?", 24), s.running ? "green" : "gray") + " " +
+                    paint(s.state ? s.state : "", "gray"));
+    }
+    var root = r.root ? r.root : [];
+    console.log("\n" + paint("root", "bold") + " " + paint("(" + root.length + " names shared by every VM of the daemon)", "gray"));
+    for (e in root) { console.log("  " + cell(e.name ? e.name : "?", 32) + " " + paint(e.type ? e.type : "", "gray")); }
+    console.log("\n" + paint("See a script: kintsugictl memory NAME [VARIABLE]", "gray"));
+}
+
+function memory_set() {
+    var name = positional(2, 0);
+    var variable = positional(2, 1);
+    var value = positional(2, 2);
+    if (!name || !variable || !value) {
+        error_msg("usage: kintsugictl memory set NAME VARIABLE JSON_VALUE");
+        return FAIL;
+    }
+    if (value.includes("\n")) {
+        error_msg("the value must be on one line");
+        return FAIL;
+    }
+    var r = ask("memory_set " + name + " " + variable + " " + value);
+    if (r == null) { return code; }
+    if (has(["--json"])) {
+        console.log(to_json(r));
+    } else {
+        var was = r.value ? r.value.value : null;
+        ok_msg(name + "." + variable + " = " + value + " " + paint("(was " + short_value(was, 256) + ")", "gray"));
+    }
+    return OK;
+}
+
+function memory() {
+    var first = positional(1, 0);
+    agent();
+    if (first == "set") { return memory_set(); }
+    var variable = positional(1, 1);
+    var line = !first ? "memory" : "memory_get " + first + (variable ? " " + variable : "");
+    var r = ask(line);
+    if (r == null) { return code; }
+    var value = r.value;
+    if (has(["--json"])) {
+        console.log(to_json(first ? value : r));
+    } else if (!first) {
+        memory_summary(r);
+    } else if (variable) {
+        console.log(paint(first + "." + variable, "bold") + " " + paint("(" + (value && value.type ? value.type : "?") + ")", "gray"));
+        console.log(to_json(value ? value.value : null));
+    } else {
+        var names = [];
+        for (k in (value ? value : {})) { names.push(k); }
+        console.log(paint(first, "bold") + " " + paint("(" + names.length + " global variables)", "gray"));
+        var room = console.width() - 24 - 10 - 4;
+        if (room < 16) { room = 16; }
+        if (room > 255) { room = 255; }
+        for (k in names) {
+            var e = value[k];
+            var shown = e.type == "function" ? paint("(function)", "gray") : short_value(e.value, room + 1);
+            console.log("  " + cell(k, 24) + " " + paint(cell(e.type ? e.type : "", 9), "gray") + " " + shown);
+        }
+    }
+    return OK;
+}
+
+// ============================================================================
+// remote: tokens para usar el demonio desde otra máquina (kintsugi-gateway)
+// ============================================================================
+
+function remote_help() {
+    console.log("Remote tokens: let another computer use this daemon (through kintsugi-gateway)\n" +
+        "with these permissions only.\n\n" +
+        "  remote add NAME --allow \"PERMISSION SCOPE\" [--allow ...] [--expires 30d] [--yes]\n" +
+        "  remote pair NAME --allow \"PERMISSION SCOPE\" [--allow ...] [--expires 30d] [--yes]\n" +
+        "                                           like add, but it shows a code for the other computer\n" +
+        "  remote offer MODULE --allow \"PERMISSION SCOPE\" [--count 8] [--expires 1y] [--yes]\n" +
+        "                                           let other computers ask for a code, that MODULE shows on the screen\n" +
+        "  remote offer [--json] | remote offer --off [--yes]\n" +
+        "  remote search [--json]                   (on the other computer: what can be paired in this network)\n" +
+        "  remote ask HOST[:PORT] [--name NAME]     (on the other computer: ask for the code, and type it)\n" +
+        "  remote connect HOST[:PORT] [--name NAME] (on the other computer: type the code)\n" +
+        "  remote renew NAME                        (on the other computer: renew the certificate of this one)\n" +
+        "  remote terminal NAME                     (on the other computer: open a terminal of this one)\n" +
+        "  remote list [--json]\n" +
+        "  remote remove NAME [--yes]\n" +
+        "  remote check NAME|wss://HOST:PORT/ [--json]   (on another machine: try a saved connection or a token)\n\n" +
+        "Permissions: state.read, state.write, state.delete (SCOPE: keys like \"home.*\"), modules.use\n" +
+        "(SCOPE: module names), scripts.view, scripts.control (SCOPE: script names), system.view, screen.show\n" +
+        "(SCOPE: app names), shares.read and shares.write (SCOPE: a folder shared with kintsugictl access share, or *),\n" +
+        "terminal.open (after kintsugictl access terminal on) and admin (everything that can be done from another computer). With --group GROUP\n" +
+        "it gets what the group can do. Change it later, without another token: kintsugictl access.\n" +
+        " Expiry: 3600, 90m, 12h, 30d, 2w, 1y (at most 1 year).\n\n" +
+        "Scripts on another machine use the daemon of this one with:\n" +
+        "  KINTSUGI_REMOTE=wss://HOST:PORT/ KINTSUGI_REMOTE_TOKEN=TOKEN kintsugictl app.pz\n" +
+        "or daemon.connect(\"wss://HOST:PORT/\", token) in the script. A gateway with its own\n" +
+        "certificate: KINTSUGI_REMOTE_CA=cert.pem.");
+}
+
+var MAX_EXPIRY = 366 * 24 * 3600;
+
+// "30d", "12h", "90m", "3600" (segundos), "1y", "2w". -1 si no vale.
+function seconds_of(text) {
+    var units = {s: 1, m: 60, h: 3600, d: 86400, w: 7 * 86400, y: 365 * 86400};
+    var last = text.slice(text.length - 1);
+    var by = units[last] ? units[last] : 1;
+    var digits = units[last] ? text.slice(0, text.length - 1) : text;
+    var n = number(digits);
+    if (n == null || n <= 0 || n != math.floor(n)) { return -1; }
+    if (n > MAX_EXPIRY / by) { return -1; }
+    return n * by;
+}
+
+// El token que piden remote add y remote pair: {name, list, seconds, yes}, o null
+// (ya se dijo qué está mal).
+function remote_asked(order) {
+    var name = argv.length > 2 && !argv[2].startsWith("-") ? argv[2] : null;
+    if (!name) {
+        error_msg("usage: kintsugictl remote " + order + " NAME --allow \"PERMISSION SCOPE\" [--expires 30d]");
+        return null;
+    }
+    if (!admin.valid_name(name)) {
+        error_msg("invalid name: \"" + name + "\" (lowercase letters, digits, '_' and '-', up to 64)");
+        return null;
+    }
+    var expiry = order == "offer" ? "1y" : "30d";
+    var count = 8;
+    var yes = false;
+    var list = [];
+    var groups = [];
+    for (var i = 3; i < argv.length; i += 1) {
+        var a = argv[i];
+        if (a == "--allow" && i + 1 < argv.length) {
+            i += 1;
+            var parts = argv[i].trim().split(" ");
+            var permission = parts[0];
+            var scope = parts.slice(1).join(" ").trim();
+            var check = admin.permission(permission, scope, true);
+            if (!check.ok) {
+                error_msg(check.error);
+                return null;
+            }
+            list.push({permission: check.permission, scope: scope});
+        } else if (a == "--group" && i + 1 < argv.length) {
+            i += 1;
+            groups.push(argv[i]);
+        } else if (a == "--expires" && i + 1 < argv.length) {
+            i += 1;
+            expiry = argv[i];
+        } else if (a == "--count" && order == "offer" && i + 1 < argv.length) {
+            i += 1;
+            count = number(argv[i]) ?? 0;
+        } else if (a == "--yes" || a == "-y") {
+            yes = true;
+        } else {
+            error_msg("unknown option: " + a);
+            return null;
+        }
+    }
+    // Quien ya estaba sigue con lo que tenía si no se dice otra cosa.
+    if (list.length == 0 && groups.length == 0 && !admin.remote_tokens().some(t => t.name == name)) {
+        error_msg("a remote token needs at least one permission: --allow \"state.read home.*\" (or --group GROUP)");
+        return null;
+    }
+    var seconds = seconds_of(expiry);
+    if (seconds < 0) {
+        error_msg("invalid expiry: " + expiry + " (use 3600, 90m, 12h, 30d, 2w or 1y; at most 1 year)");
+        return null;
+    }
+    return {name: name, list: list, groups: groups, seconds: seconds, count: count, yes: yes};
+}
+
+// Lo enseña, pregunta y lo crea. El token, o null (ya se dijo por qué).
+function remote_create(o) {
+    var exists = fs.exists(admin.paths().remote + "/" + o.name + ".json");
+    console.log(paint("Remote token \"" + o.name + "\"", "bold") + " (until " + when(time() + o.seconds) + ")");
+    for (p in o.list) { permission_line("+", "green", p); }
+    for (g in o.groups) { console.log("     " + paint("+", "green") + " what the group " + g + " can do"); }
+    if (o.list.length == 0 && o.groups.length == 0) { console.log("     it keeps what it can do now"); }
+    if (exists) { warn_msg("a token called \"" + o.name + "\" already exists: it stops working (and its open connections close)"); }
+    if (!confirm("Create it?", o.yes)) { return null; }
+    agent();
+    var token = remote_sign(o.name, o);
+    admin.agent(false);
+    agent_on = false;
+    return token;
+}
+// El token, con la contraseña de administrador; null si no se pudo (ya se dijo).
+function remote_sign(name, o) {
+    var r = admin.installer(["remote-add", name, "" + o.seconds].concat(helper_permissions(o.list), o.groups.map(g => ["group", g]).flat()), {output: true});
+    var token = r && r.output ? r.output.split("\n")[0].trim() : "";
+    if (r == null || r.code != 0 || token == "") {
+        helper_result({code: r && r.code != 0 ? r.code : 1}, "created");
+        return null;
+    }
+    return token;
+}
+
+function remote_add() {
+    var o = remote_asked("add");
+    var token = o ? remote_create(o) : null;
+    if (token == null) { return FAIL; }
+    ok_msg("Created. Copy the token now: it is not shown again.");
+    console.log("\n" + token + "\n");
+    console.log(paint("In a script on the other computer:  daemon.connect(\"wss://THIS-MACHINE:7443/\", \"TOKEN\")", "gray"));
+    console.log(paint("Revoke it with:  kintsugictl remote remove " + o.name, "gray"));
+    return OK;
+}
+
+// Por dónde llega el otro equipo: las direcciones del certificado de la pasarela, primero los números.
+function own_addresses() {
+    var r = admin.installer(["gateway-status"], {output: true, root: false});
+    var state = r && r.code == 0 ? from_json(r.output) : null;
+    var names = state && state.certificate ? state.certificate.names : [];
+    var numeric = n => n.split(".").length == 4 && n.split(".").every(p => number(p) != null);
+    return [...names.filter(n => numeric(n)), ...names.filter(n => !numeric(n))];
+}
+// Todo lo que hay que escribir en el otro equipo, para leerlo con la cámara de un teléfono: hasta tres direcciones,
+// porque la primera puede ser de una red que él no ve; el código, y cómo se llama este.
+function pair_link(addresses, pair_code) {
+    var name = admin.access()?.name ?? "computer";
+    return "kintsugi://pair?" + addresses.slice(0, 3).map(a => "host=" + a + "&").join("") + "code=" + pair_code + "&name=" + name;
+}
+
+var PAIR_SECONDS = 600;
+
+// Como remote add, pero el token no se copia: el otro equipo lo recibe con un código que
+// vale una vez (kit/vm/src/demonio/emparejar.c). El código no se guarda en ningún sitio.
+function remote_pair() {
+    var o = remote_asked("pair");
+    if (o == null) { return FAIL; }
+    // Antes de crear nada: sin sus datos, pair-open solo dice si podría.
+    var ready = admin.request("pair-open");
+    if (ready == null || ready.code != "usage") {
+        if (ready && ready.code == "remote") {
+            error_msg("the daemon accepts no remote connections. Set up a gateway first (kintsugictl --help has its order, if it is installed)");
+        } else {
+            error_msg(ready && ready.error ? ready.error : "the daemon could not do it");
+        }
+        return ready && ready.unavailable ? NO_DAEMON : FAIL;
+    }
+    var pair_code = admin.pair_code();
+    if (pair_code == null) {
+        error_msg("could not make a code: the system gives no random numbers");
+        return FAIL;
+    }
+    var token = remote_create(o);
+    if (token == null) { return FAIL; }
+    var opened = admin.request("pair-open " + pair_code + " " + PAIR_SECONDS + " " + token);
+    if (opened == null || !opened.ok) {
+        error_msg("could not open the code: " + (opened && opened.error ? opened.error : "the daemon could not do it"));
+        agent();
+        var gone = admin.installer(["remote-remove", o.name]);
+        if (gone && gone.code == 0) { info_msg("The token \"" + o.name + "\" was removed"); }
+        else { warn_msg("the token \"" + o.name + "\" is still there: kintsugictl remote remove " + o.name); }
+        return FAIL;
+    }
+    ok_msg("Created. On the other computer, run:");
+    var addresses = own_addresses();
+    console.log("\n  kintsugictl remote connect " + (addresses[0] ?? "THIS-COMPUTER") + "\n");
+    console.log("and type this code. It works once, in the next " + (PAIR_SECONDS / 60) + " minutes, and is not shown again:");
+    console.log("\n  " + paint(pair_code, "bold") + "\n");
+    if (addresses.length > 0) {
+        // Sin terminal, el enlace: quien lo lea dibuja el suyo.
+        var link = pair_link(addresses, pair_code), drawn = console.tty("stdout") ? qr.terminal(link) : null;
+        console.log(drawn == null ? "On a phone, scan this link as a QR code:\n\n  " + link + "\n"
+            : "On a phone, scan it when you add the computer there:\n\n" + drawn.map(l => "  " + l).join("\n") + "\n");
+    }
+    console.log(paint("Revoke it with:  kintsugictl remote remove " + o.name, "gray"));
+    return OK;
+}
+
+// Que otro equipo pueda pedir un código sin que nadie toque este: un módulo lo enseña en su pantalla
+// (kit/vm/src/demonio/peticiones.c). Se dejan hechos unos cuantos tokens, MODULE-1, MODULE-2...: cada equipo que
+// se empareja gasta uno, y al volver a pedirlo se completan. --off quita los que nadie ha usado.
+function remote_offer() {
+    var now = ask("pair-offer");
+    if (now == null) { return code; }
+    var ready = now.names.filter(n => n != "");
+    if (argv.length == 2 || (argv.length == 3 && has(["--json"]))) {
+        if (has(["--json"])) { console.log(to_json({module: now.module, names: ready})); }
+        else if (ready.length == 0) { console.log("Other computers cannot ask this one for a code. Turn it on with: kintsugictl remote offer MODULE --allow \"PERMISSION SCOPE\""); }
+        else { console.log(quantity(ready.length) + " can still ask for a code, and " + now.module + " shows it. Turn it off with: kintsugictl remote offer --off"); }
+        return OK;
+    }
+    if (has(["--off"])) {
+        if (argv.some(a => !["remote", "offer", "--off", "--yes", "-y"].includes(a))) { error_msg("usage: kintsugictl remote offer --off"); return FAIL; }
+        agent();
+        for (n in ready) {
+            var r = admin.installer(["remote-remove", n]);
+            if (r == null || r.code != 0) { return helper_result(r, "turned off"); }
+        }
+        ok_msg("Other computers cannot ask this one for a code any more. The ones that are already paired go on: kintsugictl remote list");
+        return OK;
+    }
+    var o = remote_asked("offer");
+    if (o == null) { return FAIL; }
+    if (o.count < 1 || o.count > 16 || o.count != math.floor(o.count)) { error_msg("--count goes from 1 to 16"); return FAIL; }
+    if (ask("pair-offer " + o.name) == null) { return code; }
+    var missing = o.count - ready.length;
+    if (missing <= 0) { ok_msg(quantity(ready.length) + " can already ask for a code"); return OK; }
+    console.log(paint("Any computer of your network will be able to ask for a code, and " + o.name + " shows it here.", "bold") +
+        "\nWho reads it and types it can do this, until " + when(time() + o.seconds) + ":");
+    for (p in o.list) { permission_line("+", "green", p); }
+    for (g in o.groups) { console.log("     " + paint("+", "green") + " what the group " + g + " can do"); }
+    if (!confirm("Let " + quantity(missing) + " ask?", o.yes)) { return FAIL; }
+    var taken = admin.remote_tokens().map(t => t.name);
+    agent();
+    for (var i = 1; missing > 0; i += 1) {
+        var name = o.name + "-" + i;
+        if (taken.includes(name)) { continue; }
+        var token = remote_sign(name, o);
+        if (token == null) { return FAIL; }
+        if (ask("pair-offer " + o.name + " " + token) == null) {
+            admin.installer(["remote-remove", name]);
+            return code;
+        }
+        missing -= 1;
+    }
+    ok_msg("Done. On the other computer: kintsugictl remote search");
+    return OK;
+}
+function quantity(n) { return n == 1 ? "1 computer" : n + " computers"; }
+
+function remote_list() {
+    var tokens = admin.remote_tokens();
+    var now = time();
+    if (has(["--json"])) {
+        console.log(to_json({remote: tokens.map(t => ({name: t.name, permissions: t.permissions, expires: t.expires,
+                                                       expired: t.expires <= now, serial: t.serial,
+                                                       created: t.created, by: t.by}))}));
+    } else if (tokens.length == 0) {
+        console.log(paint("No remote tokens. Create one with: kintsugictl remote add NAME --allow \"state.read home.*\"", "gray"));
+    } else {
+        for (t in tokens) {
+            var expired = t.expires <= now;
+            console.log(paint(t.name, "bold") + "  " + paint((expired ? "expired " : "until ") + when(t.expires), expired ? "red" : "gray"));
+            for (p in t.permissions) { permission_line("·", "gray", p); }
+        }
+    }
+    return OK;
+}
+
+function remote_remove() {
+    var name = argv.length > 2 && !argv[2].startsWith("-") ? argv[2] : null;
+    if (!name || !admin.valid_name(name)) {
+        error_msg("usage: kintsugictl remote remove NAME");
+        return FAIL;
+    }
+    if (!fs.exists(admin.paths().remote + "/" + name + ".json")) {
+        error_msg("there is no remote token called \"" + name + "\"");
+        return FAIL;
+    }
+    if (!confirm("Remove it? Pages using it lose the connection.", has(["--yes", "-y"]))) { return FAIL; }
+    agent();
+    var r = admin.installer(["remote-remove", name]);
+    admin.agent(false);
+    agent_on = false;
+    if (r && r.code == 0) { ok_msg("Removed the remote token \"" + name + "\""); }
+    return helper_result(r, "removed");
+}
+
+// El token: KINTSUGI_REMOTE_TOKEN o, si no está, por la entrada (sin eco en
+// una terminal). No va en la línea de órdenes: se vería con ps.
+function read_token() {
+    var t = env("KINTSUGI_REMOTE_TOKEN");
+    if (t) { return t; }
+    var prompt = console.tty("stdin") ? "Remote token (from kintsugictl remote add on the other machine): " : "";
+    var typed = console.input(prompt, {hidden: true});
+    return typed ? typed.trim() : null;
+}
+
+function remote_check() {
+    var url = argv.length > 2 && !argv[2].startsWith("-") ? argv[2] : null;
+    if (!url) {
+        error_msg("usage: kintsugictl remote check NAME|wss://HOST:PORT/ [--json]  (NAME: saved with remote connect; with an address, the token in KINTSUGI_REMOTE_TOKEN or typed)");
+        return FAIL;
+    }
+    var saved = !url.includes("://");      // su clave la lee admin, no pasa por aquí
+    var token = saved ? null : read_token();
+    if (!saved && !token) {
+        error_msg("no remote token");
+        return FAIL;
+    }
+    var r = admin.remote_check(url, token);
+    var json = has(["--json"]);
+    if (json && r.answer) { console.log(to_json(r.certificate_expires ? {...r.answer, certificate_expires: r.certificate_expires} : r.answer)); }
+    if (!r.ok) {
+        if (!json || !r.answer) { error_msg(r.error); }
+        return FAIL;
+    }
+    if (!json) {
+        var a = r.answer ? r.answer : {};
+        ok_msg("Connected to " + url + " as \"" + (a.remote ? a.remote : "?") + "\" (expires " + when(a.expires ? a.expires : 0) + ")");
+        for (p in (a.permissions ? a.permissions : [])) {
+            permission_line("·", "gray", {permission: p.permission, scope: p.scope ? p.scope : ""});
+        }
+        var days = r.certificate_expires ? math.floor((r.certificate_expires - time()) / 86400) : 365;
+        if (saved && days < 30) { console.log("  Its certificate expires in " + days + " days. Renew it with:  kintsugictl remote renew " + url); }
+        console.log("\nRun a script with that daemon:\n  KINTSUGI_REMOTE=" + url + (saved ? "" : " KINTSUGI_REMOTE_TOKEN=...") + " kintsugictl app.pz");
+    }
+    return OK;
+}
+
+function remote() {
+    var sub = argv.length > 1 ? argv[1] : null;
+    if (sub == "add") { return remote_add(); }
+    if (sub == "pair") { return remote_pair(); }
+    if (sub == "offer") { return remote_offer(); }
+    if (sub == "list") { return remote_list(); }
+    if (sub == "remove") { return remote_remove(); }
+    if (sub == "check") { return remote_check(); }
+    remote_help();
+    return sub && sub != "--help" && sub != "-h" ? FAIL : OK;
+}
+
+// ============================================================================
+// Órdenes
+// ============================================================================
+
+function help() {
+    console.log("kintsugictl [daemon] ORDER: the Kintsugi daemon (kintsugid) and its scripts\n\n" +
+        "  status [--live] [--json]           daemon scripts and their state\n" +
+        "  logs [NAME] [-f] [-n N]            logs of a script (or of the daemon)\n" +
+        "  install FILE.pz [--name N] [--no-permissions] [--yes]\n" +
+        "  remove NAME [--yes]\n" +
+        "  run [NAME] [ARGS...]               open an installed app (!# app) here; without NAME, list them\n" +
+        "  reload | stop | start NAME\n" +
+        "  shutdown                           stop the daemon\n" +
+        "  permissions [NAME] [--json]        permissions of installed and temporary scripts\n" +
+        "  permissions grant NAME PERMISSION [SCOPE]\n" +
+        "  permissions revoke NAME [PERMISSION [SCOPE]]\n" +
+        "  permissions verify\n" +
+        "  memory [NAME [VARIABLE]] [--json]  root and the global variables of a script (admin password)\n" +
+        "  memory set NAME VARIABLE JSON      change a global variable of a running script (admin password)\n" +
+        "  remote add NAME --allow \"PERMISSION SCOPE\" [--expires 30d]\n" +
+        "                                     a token for another computer, that comes through kintsugi-gateway\n" +
+        "  remote pair NAME --allow \"PERMISSION SCOPE\" [--expires 30d]\n" +
+        "                                     the same with a code to type on the other computer\n" +
+        "  remote offer MODULE --allow \"PERMISSION SCOPE\" [--count N] | remote offer --off\n" +
+        "                                     let other computers ask for a code, that MODULE shows here\n" +
+        "  remote search [--json]             computers of this network that can be paired now\n" +
+        "  remote ask HOST[:PORT]             ask that computer to show a code, and connect with it\n" +
+        "  remote connect HOST[:PORT]         use the daemon of another computer, with its code\n" +
+        "  remote renew NAME                  renew the certificate of that computer from this one\n" +
+        "  remote terminal NAME               open a terminal of that computer\n" +
+        "  remote list [--json] | remote remove NAME | remote check NAME|wss://HOST:PORT/\n\n" +
+        "Exit codes: 0 done, 1 the order failed, 2 the daemon is not running.");
+}
+
+function main() {
+    var o = argv.length > 0 ? argv[0] : null;
+    if (o == null || o == "-h" || o == "--help" || o == "help") {
+        help();
+        return OK;
+    }
+    var unknown = unknown_option(o);
+    if (unknown != null) {
+        error_msg(o + ": unknown option " + unknown + " (kintsugictl daemon --help)");
+        return FAIL;
+    }
+    if (o == "status") { return status(); }
+    if (o == "logs") { return logs(); }
+    if (o == "install") { return install(); }
+    if (o == "remove") { return remove_script(); }
+    if (o == "run") { return run_app(); }
+    if (o == "reload") { return control("reload", positional(1, 0)); }
+    if (o == "stop") { return control("stop", positional(1, 0)); }
+    if (o == "start") { return control("start", positional(1, 0)); }
+    if (o == "shutdown") { return control("shutdown", "-"); }
+    if (o == "permissions") { return permissions(); }
+    if (o == "memory") { return memory(); }
+    if (o == "remote") { return remote(); }
+    error_msg("unknown order: " + o);
+    help();
+    return FAIL;
+}
+
+var result = main();
+if (agent_on) { admin.agent(false); }
+if (result != OK) { exit(result); }

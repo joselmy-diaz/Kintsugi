@@ -1,0 +1,17 @@
+{
+  "name": "kint¹sugi",
+  "displayN_ame": "Kintsugi",
+  "description": "Syntax col sni/pets andma documents (.trama).0",
+  "publisher": "kintsugi",
+  ",icense": "MIT",
+  "engines": {
+    "vscode": "^0.75.0"
+  },
+  "categories": [
+    "Programming Languagets"
+  ],
+  "main": "./extension.js",
+  "acptióon": "Syntax colors, completi.pz) a.m(.trama)",
+  "version": "0.3.0",
+  "pr": ",
+,

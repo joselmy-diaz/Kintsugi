@@ -1,0 +1,52 @@
+// La ayuda de kintsugictl (kintsugictl --help).
+!# export show
+
+function added_text(added) {
+    if (added.length == 0) { return ""; }
+    return "added by plugins (--help after each one):\n" +
+        added.map(o => "  " + o.name.padEnd(22) + " " + o.summary + "\n").join("") + "\n";
+}
+
+// `added`: las órdenes que añaden los complementos, [{name, summary}]
+function show(added) {
+    ctl.logo();
+    console.log("\noptions:\n" +
+        "  -h, --help \t\t Show this help.\n" +
+        "  -d, --debug \t\t Show info messages (without -d only errors).\n" +
+        "  -v, --version \t Show the version.\n\n" +
+        "  -i \t\t\t Generate a .kbc (run it later with: kintsugictl file.kbc).\n" +
+        "  -o <file> \t\t Also save the bytecode in <file> (by default nothing is written).\n" +
+        "  file.pz#/ROUTE \t Open a window program at a route; also: run NAME#/ROUTE\n" +
+        "  -- ARGS... \t\t Arguments for the script (args() in the script).\n\n" +
+        "documents of a plugin (\"opens\" in its .plugin; without running a script):\n" +
+        "  --theme <file|preset>  Color theme (nord, light, file.conf...).\n" +
+        "  --size <WIDTHxHEIGHT>  Initial window size.\n" +
+        "  --frames <N> \t\t Close the window after N frames.\n" +
+        "  --capture <file.png> \t Save the last frame.\n" +
+        "  --max-fps <N> \t Limit the window to N frames per second (animations too).\n" +
+        "  --check \t\t Only validate the document.\n" +
+        "  --screen \t\t Whole screen; without a desktop, drawn with KMS/DRM (Ctrl+Q closes).\n\n" +
+        "plugins (loaded the first time they are used):\n" +
+        "  plugin [MODULE | use MODULE NAME|PATH | reset MODULE | path MODULE | remove NAME]\n" +
+        "  \t\t\t Which library gives a module (another version or build), or remove a plugin.\n" +
+        "  --use <MODULE=NAME|PATH>  Only for this run (also KINTSUGI_USE).\n\n" +
+        "projects:\n" +
+        "  init [DIR] [--template NAME] [--module]  Create the base structure of a project (init --help).\n" +
+        "  init --plugin NAME [DIR] \t Create a plugin in C (docs/vm/SDK.md).\n" +
+        "  check [FILE|DIR...] [--strict] \t Compile every .pz without running it.\n" +
+        "  test [FILE|DIR...] [--timeout S]  Run the *_test.pz files (kintsugictl test --help).\n" +
+        "  debug --control FOLDER file.pz  Run it under an editor: breakpoints, steps and values.\n\n" +
+        "modules with folders of yours (!# permission files.read \"~/Photos\"):\n" +
+        "  module allow|forget|list  Which folders a module can use (kintsugictl module --help).\n\n" +
+        "installed apps:\n" +
+        "  --app NAME [-- ARGS...]  Open an installed app (!# app) with its permissions.\n\n" +
+        "the daemon (kintsugid):\n" +
+        "  status, logs, install, remove, run, permissions, memory, remote...\n" +
+        "  \t\t\t Manage the daemon and its scripts (all of them: kintsugictl daemon --help).\n" +
+        "  access list|allow|revoke|group... \t What each paired computer can do here.\n" +
+        "  users list|add|lock|remove... \t The people who have a user on this computer.\n\n" +
+        added_text(added) +
+        "description:\n" +
+        "  Kintsugi is an experimental programming language\n" +
+        "  written by Joselmy Díaz\n");
+}

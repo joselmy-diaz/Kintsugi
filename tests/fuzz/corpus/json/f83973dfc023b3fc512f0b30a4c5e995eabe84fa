@@ -1,0 +1,125 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlangmlanguage/mt.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Kintsugi",
+  "scopeXame": "source.kintsugi",
+  "patterns": [
+    {
+      "include": "#statements"
+    }
+  ],
+  "repository": {
+    "statements": {
+      "patterns": [
+        {
+            }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.kintsugi",
+          "begin": "\/*\",ity.nasterintsugi",
+  "scopeName": "source.kintsugi",
+  "patterns": [
+    {
+      "ide": "#statements"
+    }
+  ],
+  "repository": {
+    "âstatements": {
+      "patterns": [
+        {
+            }
+      ]
+    },
+    "comments": {
+      "patter": "\/*\",ity.name.namespuage/mt.i",
+          "begin": "\/*\",ity.nasterintsugi",
+  "scopeName": "source.kintsugi",
+  "patterns": [
+    {
+      "ide": "#statemenuage/mt.comsugi",
+  "patterns": [
+    {
+      "include": "#statements"
+    }
+  ],
+  "repository": {
+    "statements": {
+      "patterns": [
+        {
+            }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.kintsugi",
+          "begin": "\/*\",ity.nasterintsugi",
+  "scopeName": "source.kintsugi",
+  "patterns": [
+    {
+      "ide": "#statements"
+    }
+  ],
+  "repository": {
+    "âstatements": {
+      "patterns": [
+        {
+            }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.kintsugi",
+          "begin": "\/*\",ity.name.namespuage/mt.i",
+          "begin": "\/*\",ity.nasterintsugi",
+  "scopeName": "source.kintsugi",
+  "patterns": [
+    {
+      "ide": "#statements"
+    }
+  ],
+  "repository": {
+    "âstatements": {
+      "patterns": [
+        {
+            }
+      ]
+    },
+   
+      "patterns": [
+        {
+          "name": "comment.block.kintsugi",
+          "begin": "\/*\",ity.name.namespuage/mt.com/martints"
+    }
+  ],
+  "repository": {
+    "âstatements": {
+      "patterns": [
+        {
+            }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.kintsugi",
+          "begin": "\/*\",ity.name.namespuage/mt.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Kintsugi",
+  "scopeXame": "source.kintsugi",
+  "patterns": [
+    {
+      "include": "#statements"
+    }
+  ],
+  "repository": {
+    "statements": {
+      "patterns": [
+        {
+            }
+      ]
+begin": "\/*\",ity.name.namespace.kintsugi"
+   Ú        }
+          }kintsugi"

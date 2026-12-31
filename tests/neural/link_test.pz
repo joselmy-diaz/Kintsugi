@@ -1,0 +1,85 @@
+// neural/link: el programa y el laboratorio, aquí los dos en el mismo.
+!# import "neural" in neural
+!# import "neural/edit" in edit
+!# import "neural/link" in link
+!# import "test" in t
+!# import "fs"
+
+fs.remove(link.folder() + "/lab.json");
+var net = neural.create([2, 3, 1]);
+var paused = false, steps = 0, changed = [];
+var options = {name: "Test", nets: () => [{name: "a", net}, {name: "big", net: {weights: {length: 30000}}}], onpause: on => { paused = on; }, onstep: () => { steps += 1; }};
+// Un rato de programa, preguntando cada poco.
+function go(id, asked, seconds = 0.35) {
+    var end = now() + seconds;
+    while (now() < end) {
+        if (id != null) {
+            link.look();
+            link.ask(id, asked);
+        }
+        link.tick({...options, paused});
+        await wait(0.02);
+    }
+    return id == null ? null : link.state(id);
+}
+function mine() { return link.programs().find(one => one.name == "Test"); }
+
+t.test("nothing is written until somebody looks", () => {
+    go(null, null, 0.1);
+    t.equal(mine(), null);
+    t.ok(link.look());
+    go(null, null, 1.2);
+    t.equal(mine().nets, ["a", "big"]);
+    t.equal(link.state(mine().id), null);
+});
+t.test("see, change, pause and step", () => {
+    var id = mine().id;
+    neural.run(net, [0.5, 1]);
+    var seen = go(id, {watch: "a"}, 1.3);
+    t.equal(seen.data.weights, net.weights);
+    t.equal(seen.values, net.values);
+    t.equal([seen.paused, seen.done], [false, 0]);
+    var other = neural.copy(net);
+    edit.add_block(other, 2);
+    var orders = [{id: 1, do: "set", data: neural.pack(other)}, {id: 2, do: "pause", on: true}, {id: 3, do: "step"}];
+    seen = go(id, {watch: "a", orders});
+    // Cada orden, una vez, aunque se siga pidiendo.
+    t.equal([seen.done, seen.paused, steps, net.sizes, seen.data.sizes], [3, true, 1, [2, 3, 3, 1], [2, 3, 3, 1]]);
+    seen = go(id, {watch: "a", orders: [{id: 4, do: "set", data: {sizes: [1]}}]});
+    t.equal(seen.problem, "it is not a network");
+    options.onchange = (name, made) => { changed.push(name); net = made; };
+    go(id, {watch: "a", orders: [{id: 5, do: "set", data: neural.pack(other)}, {id: 6, do: "pause", on: false}]});
+    t.equal([changed, paused], [["a"], false]);
+    t.ok(go(id, {watch: "big"}).problem.includes("more than 20000"));
+    t.equal(go(id, {watch: "none"}).data, null);
+});
+t.test("stop when a neuron passes a value", () => {
+    var id = mine().id;
+    var stops = [{layer: 0, n: 1, above: true, value: 0.5}];
+    net.values[0] = [0, 0.2];
+    go(id, {watch: "a", stops});
+    t.equal(paused, false);
+    net.values[0] = [0, 0.9];
+    var seen = go(id, {watch: "a", stops});
+    t.equal([paused, seen.stopped], [true, {layer: 0, n: 1, value: 0.9}]);
+    // Al seguir no se para otra vez hasta que deje de cumplirse y vuelva.
+    seen = go(id, {watch: "a", stops, orders: [{id: 7, do: "pause", on: false}]});
+    t.equal([paused, seen.stopped], [false, null]);
+    net.values[0] = [0, 0];
+    go(id, {watch: "a", stops});
+    net.values[0] = [0, 0.6];
+    go(id, {watch: "a", stops});
+    t.equal(paused, true);
+});
+t.test("closing the laboratory cleans everything", () => {
+    var id = mine().id;
+    link.ask(id, {watch: "a"});
+    await wait(0.15);
+    link.tick(options);
+    t.equal(link.tick(options), "a");   // la que se mira
+    link.leave(id);
+    link.leave();
+    go(null, null, 1.2);
+    t.equal(link.tick(options), null);
+    t.equal(fs.list(link.folder()).length, 0);
+});

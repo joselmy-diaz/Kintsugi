@@ -1,0 +1,70 @@
+// parallel: funciones del script en otros núcleos (plugin parallel).
+!# import "parallel"
+!# import "fs"
+
+// Lo primero: varios hilos abren a la vez un plugin que nadie ha usado aún.
+var together = [];
+for i in 64 { together.push(i); }
+console.log("first use:", (await parallel.map(together, (n) => math.floor(n + 0.5) == n && fs.exists("/"))).every((ok) => ok));
+
+var scale = 3;   // global que es dato: los trabajos la leen
+
+function work(n) {
+    var s = 0;
+    for (var i = 0; i < 20000; i += 1) { s = (s + i * n) % 1000003; }
+    return s * scale;
+}
+
+function pair(x, i) { return {x: x, at: i}; }
+
+function helper(n) { return n * 10; }
+function uses_helper(n) { return helper(n) + 1; }   // otra función del script
+
+var items = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+var serial = items.map((n) => work(n));
+var par = await parallel.map(items, work);
+console.log("same as serial:", serial.join(",") == par.join(","));
+
+// Un closure lleva lo que captura.
+var base = 100;
+var added = await parallel.map([1, 2, 3], (x) => x + base);
+console.log(added.join(","));
+
+// Con dos parámetros: el elemento y su posición.
+for (p in await parallel.map(["a", "b"], pair)) { console.log(p.x, p.at); }
+
+console.log((await parallel.map([1, 2], uses_helper)).join(","));
+console.log("run:", (await parallel.run(work, [2])) == work(2));
+console.log("run without args:", await parallel.run(() => scale * 2));
+
+// El resultado es del script: se puede cambiar.
+added.push(4);
+console.log(added.length);
+var obj = await parallel.run((n) => ({total: n, list: [n]}), [7]);
+obj.extra = true;
+obj.list.push(8);
+console.log(obj.total, obj.extra, obj.list.join(","));
+
+// Lo que el trabajo cambia no vuelve al script.
+var counter = 0;
+await parallel.run(() => { counter = 99; return counter; });
+console.log("counter:", counter);
+
+console.log("empty:", (await parallel.map([], work)).length);
+// Muchos más elementos que hilos.
+var many = [];
+for (var i = 0; i < 300; i += 1) { many.push(i); }
+var squares = await parallel.map(many, (x) => x * x);
+console.log(squares.length, squares[0], squares[299]);
+
+// Cancelar corta lo que está en marcha: los hilos quedan libres enseguida.
+function endless() { while (true) { counter += 1; } }
+var stuck = [];
+for i in parallel.cores() { stuck.push(parallel.run(endless)); }
+await wait(0.05);
+for (one in stuck) { cancel(one); }
+console.log("after cancel:", await parallel.run(work, [2]) == work(2));
+// Y al acabar el script tampoco se espera a los que sigan.
+var forgotten = parallel.run(endless);
+await wait(0.05);
+console.log("end");

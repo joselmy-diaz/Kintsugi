@@ -1,0 +1,147 @@
+// Lo que guardan las cuentas de una app: los nombres con el hash de su contraseña y las
+// sesiones abiertas. Lo usan accounts (en una ventana) y kintsugictl module, que está
+// delante del módulo: el módulo no lee estos archivos ni recibe un hash.
+//   ~/.local/share/kintsugi/accounts/CARPETA DE LA APP/{users,sessions}.json   (0600)
+!# export create, check, open, user_of, close, list, remove
+!# import "fs"
+!# import "ffi"
+
+var DAYS = 7;                // lo que dura una sesión
+var TRIES = 5, PAUSE = 60;   // fallos seguidos de un nombre, y los segundos que espera
+var LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
+var LOCK_EX = 2;
+var PRIVATE = 384;           // 0600
+
+var failures = {};           // nombre -> {count, until}
+var kept = {};               // archivo -> {stamp, value}: lo último que se leyó
+var system = null;           // las funciones de C, la primera vez que hacen falta
+
+function c() {
+    if (system != null) { return system; }
+    var libcrypt = ffi.open("libcrypt.so.2") ?? ffi.open("libcrypt.so.1");
+    var libc = ffi.open("libc.so.6");
+    if (libcrypt == null || libc == null) { throw "accounts need the library libcrypt"; }
+    system = {
+        crypt: ffi.func(libcrypt, "crypt", "string", ["string", "string"]),
+        salt: ffi.func(libcrypt, "crypt_gensalt", "string", ["string", "ulong", "pointer", "int"]),
+        open: ffi.func(libc, "open", "int", ["string", "int"]),
+        flock: ffi.func(libc, "flock", "int", ["int", "int"]),
+        close: ffi.func(libc, "close", "int", ["int"])
+    };
+    system.nobody = system.crypt("nobody", system.salt("$y$", 0, null, 0));   // para tardar lo mismo si no existe
+    return system;
+}
+
+function folder(app) {
+    var share = env("XDG_DATA_HOME");
+    return (share ? share : env("HOME") + "/.local/share") + "/kintsugi/accounts" + app;
+}
+function stamp(file) {
+    var info = fs.info(file);
+    return info == null ? "" : info.modified + " " + info.size;
+}
+// Uno dañado es un error: tomarlo por vacío borraría las cuentas al guardar.
+function load(file) {
+    if (!fs.exists(file)) { return {}; }
+    return fs.json(file) ?? throw_damaged(file);
+}
+function throw_damaged(file) { throw file + " is damaged"; }
+function read(file) {
+    var now_is = stamp(file);
+    if (kept[file]?.stamp != now_is) { kept[file] = {stamp: now_is, value: load(file)}; }
+    return kept[file].value;
+}
+
+// Cambia uno de los archivos sin que otro proceso lo haga a la vez. `change` recibe lo
+// que hay y da lo nuevo, o null para dejarlo.
+function update(app, name, change) {
+    var dir = folder(app), file = dir + "/" + name;
+    if (!fs.is_dir(dir) && !fs.mkdir(dir)) { throw "could not create " + dir; }
+    if (!fs.exists(dir + "/lock")) { fs.write(dir + "/lock", "", {mode: PRIVATE}); }
+    var lock = c().open(dir + "/lock", 0);
+    if (lock < 0 || c().flock(lock, LOCK_EX) != 0) { throw "could not lock the accounts"; }
+    try {
+        var value = change(load(file));
+        if (value != null && !(fs.write(file + ".new", value, {mode: PRIVATE}) && fs.rename(file + ".new", file))) { throw "could not write " + file; }
+    } catch (e) {
+        c().close(lock);
+        throw e;
+    }
+    c().close(lock);
+}
+
+// Un nombre se usa como nombre de archivo y no distingue mayúsculas: "Ana" es "ana".
+function clean(name) {
+    if (type(name) != "string") { return null; }
+    var low = name.trim().toLowerCase();
+    if (low.length < 1 || low.length > 40 || !LETTERS.includes(low[0])) { return null; }
+    return low.split("").every(l => (LETTERS + "_-").includes(l)) ? low : null;
+}
+
+function create(app, name, password) {
+    var user = clean(name);
+    if (user == null) { throw "A name has from 1 to 40 letters, numbers, - or _, and starts with a letter or a number"; }
+    if (type(password) != "string" || password.length < 8 || password.length > 200) { throw "A password has from 8 to 200 characters"; }
+    var hash = c().crypt(password, c().salt("$y$", 0, null, 0));
+    if (hash == null || !hash.startsWith("$y$")) { throw "this system cannot protect the password"; }
+    update(app, "users.json", users => {
+        if (users[user] != null) { throw "That name is taken"; }
+        users[user] = hash;
+        return users;
+    });
+    return user;
+}
+
+// Los nombres de las cuentas.
+function list(app) { return read(folder(app) + "/users.json").keys(); }
+// Borra la cuenta y cierra sus sesiones. false si no la hay.
+function remove(app, name) {
+    var user = clean(name), found = false;
+    if (user == null || !fs.exists(folder(app) + "/users.json")) { return false; }
+    update(app, "users.json", users => {
+        found = users[user] != null;
+        return found ? users.without(user) : null;
+    });
+    if (found) {
+        update(app, "sessions.json", all => {
+            for (t in all.keys()) { if (all[t].user == user) { all = all.without(t); } }
+            return all;
+        });
+    }
+    return found;
+}
+
+// El nombre si la contraseña es la suya; si no, null.
+function check(app, name, password) {
+    var user = clean(name);
+    if (user == null || type(password) != "string" || password.length > 200) { return null; }
+    var key = app + " " + user, before = failures[key];
+    if (before != null && before.until > time() && before.count >= TRIES) { return null; }
+    var hash = read(folder(app) + "/users.json")[user];
+    var right = c().crypt(password, hash ?? c().nobody) == (hash ?? c().nobody);
+    if (hash != null && right) {
+        failures = failures.without(key);
+        return user;
+    }
+    for (old in failures.keys()) { if (failures[old].until <= time()) { failures = failures.without(old); } }
+    failures[key] = {count: (failures[key]?.count ?? 0) + 1, until: time() + PAUSE};
+    return null;
+}
+
+// Una sesión nueva: su clave, al azar.
+function open(app, user) {
+    var token = (fs.read("/proc/sys/kernel/random/uuid").trim() + fs.read("/proc/sys/kernel/random/uuid").trim()).replaceAll("-", "");
+    update(app, "sessions.json", all => {
+        for (t in all.keys()) { if (all[t].until <= time()) { all = all.without(t); } }
+        all[token] = {user: user, until: math.floor(time()) + DAYS * 86400};
+        return all;
+    });
+    return token;
+}
+function user_of(app, token) {
+    var session = read(folder(app) + "/sessions.json")[token];
+    return session != null && session.until > time() ? session.user : null;
+}
+function close(app, token) {
+    update(app, "sessions.json", all => all[token] == null ? null : all.without(token));
+}

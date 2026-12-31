@@ -1,0 +1,15 @@
+// Escáner: nombres con dígitos, comillas escapadas, cadenas largas,
+// enteros que no caben en 64 bits y archivos de import que faltan.
+!# import "./missing_module.pz" in missing
+
+var x1 = 3;
+var a_b2c = 4;
+console.log(x1 + a_b2c);
+console.log("a\"b", 'c\'d', "x\\");
+var long = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+console.log(long);
+console.log(100000000000000000000);
+console.log(0.0000001);
+console.log(0.1 + 0.2);
+console.log(missing.value);
+console.log("end");

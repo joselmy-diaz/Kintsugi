@@ -1,0 +1,7 @@
+!# import "test" in t
+!# import "{{name}}"
+
+t.test("greets", () => { t.equal({{name}}.greet("Ana"), "Hello, Ana!"); });
+
+var text = await {{name}}.later(0.05);
+t.test("answers later", () => { t.equal(text, "done"); });

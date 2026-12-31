@@ -1,0 +1,5 @@
+// map con una función corta: lo que cuesta llamar a una función desde un método.
+var list = []; for i in 1000 { list.push(i); }
+var t = 0; var k = 0;
+while (k < 1000) { t += list.map(x => x + 1).length; k += 1; }
+console.log(t);

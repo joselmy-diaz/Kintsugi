@@ -1,0 +1,132 @@
+// Casos de borde del JIT (docs/implementation/jit.md): con KINTSUGI_JIT=always
+// cada bucle va en código máquina, y la salida tiene que ser la misma que con
+// el intérprete (casos.esperado y jit_diferencial).
+
+// Enteros de 48 bits: al pasarse, decimales (como el intérprete).
+var n = 140737488355320;
+var k = 0;
+while (k < 10) { n = n + 1; k = k + 1; }
+console.log("int48:", n, n - 140737488355320);
+var m = -140737488355320;
+k = 0;
+while (k < 10) { m = m - 1; k = k + 1; }
+console.log("int48 neg:", m);
+var p = 1;
+k = 0;
+while (k < 60) { p = p * 2; k = k + 1; }
+console.log("mul:", p);
+
+// Decimales, división, módulo, NaN y -0.
+var x = 0;
+var pares = 0;
+k = 0;
+while (k < 100) {
+    x = x + k * 0.5 - k / 4;
+    if (k % 2 == 0) { pares = pares + 1; }
+    k = k + 1;
+}
+console.log("dec:", x, pares, 7 / 2, 8 / 4, -7 % 3, 7 % -1);
+var z = 0;
+k = 0;
+while (k < 3) { z = z * -1; k = k + 1; }
+console.log("cero:", z, z == 0, 0.1 + 0.2);
+
+// Comparaciones de enteros y decimales, && y || con el operando.
+var cuenta = 0;
+var ultimo = null;
+k = 0;
+while (k < 20) {
+    if (k >= 5 && k <= 10) { cuenta = cuenta + 1; }
+    if (k == 3 || k != k) { cuenta = cuenta + 100; }
+    if (k > 1.5 && k < 2.5) { cuenta = cuenta + 1000; }
+    ultimo = (k > 15 && "grande") || "chico";
+    k = k + 1;
+}
+console.log("cmp:", cuenta, ultimo);
+
+// Condiciones que no son booleanos: números, textos, null.
+var veces = 0;
+var t = 5;
+while (t) { t = t - 1; veces = veces + 1; }
+var s = "abc";
+while (s) { s = s == "abc" ? "ab" : ""; veces = veces + 10; }
+var nada = null;
+while (nada) { veces = 999; }
+console.log("truthy:", veces);
+
+// break, continue y bucles anidados.
+var suma = 0;
+for (var i = 0; i < 10; i += 1) {
+    if (i == 7) { break; }
+    if (i % 2 == 1) { continue; }
+    for (var j = 0; j < 3; j += 1) { suma = suma + i * j; }
+}
+console.log("anidados:", suma);
+
+// Locales en una función, llamadas, recursión y closures dentro de bucles.
+function sumar(hasta) {
+    var acc = 0;
+    var c = 0;
+    while (c < hasta) { acc = acc + c; c = c + 1; }
+    return acc;
+}
+function fib(v) { return v < 2 ? v : fib(v - 1) + fib(v - 2); }
+var total = 0;
+k = 0;
+while (k < 5) {
+    total = total + sumar(k * 10) + fib(k);
+    k = k + 1;
+}
+console.log("funciones:", total);
+var fs = [];
+k = 0;
+while (k < 3) {
+    var cap = k;
+    fs = fs + [() => cap * 10];
+    k = k + 1;
+}
+console.log("closures:", fs.map(f => f()));
+
+// Textos, arreglos y objetos (por el intérprete dentro del bucle).
+var texto = "";
+var arr = [];
+var obj = {n: 0, lista: []};
+k = 0;
+while (k < 5) {
+    texto = texto + k;
+    arr = arr + [k * k];
+    obj.n = obj.n + k;
+    obj.lista = obj.lista + [k];
+    k = k + 1;
+}
+console.log("valores:", texto, arr, obj.n, obj.lista.length);
+
+// for-in sobre arreglos y objetos, con métodos.
+var nombres = [];
+for (v in ["a", "b", "c"]) { nombres = nombres + [v.toUpperCase()]; }
+for (clave in {uno: 1, dos: 2}) { nombres = nombres + [clave]; }
+for q in 4 { nombres = nombres + [q]; }
+console.log("for-in:", nombres);
+
+// Un bucle largo (el presupuesto del scheduler corta varias veces).
+var largo = 0;
+k = 0;
+while (k < 200000) { largo = largo + (k % 7); k = k + 1; }
+console.log("largo:", largo);
+
+// try dentro de bucles: el error sale del código máquina y vuelve al catch.
+function tries(n) {
+    var ok = 0, bad = 0, a = [1, 2, 3];
+    for (var i = 0; i < n; i++) {
+        try { ok += a[i % 4]; } catch (e) { bad += 1; }
+    }
+    var j = 0;
+    try { while (true) { j = j + 1; if (j == 500) { throw j; } } } catch (e) { bad += e.value; }
+    return [ok, bad];
+}
+console.log("try:", tries(2000));
+try { for (var i = 0; i < 100; i++) { arr[i] + 1; } } catch (e) { console.log("fuera:", i, e.message); }
+
+// Una variable compartida que cambia dentro de un bucle.
+function shared(n) { var t = 0; var add = x => { t += x; }; for i in n { add(i); t += 1; } return t; }
+console.log("compartida:", shared(1000));

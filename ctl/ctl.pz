@@ -1,0 +1,156 @@
+// kintsugictl: el cliente de Kintsugi. Va compilado dentro del binario (con
+// KINTSUGI_CTL_DIR se lee y compila de esa carpeta). Lee los argumentos,
+// muestra la ayuda, hace init, y pide al módulo `ctl` (en C) lo
+// que no se puede hacer aquí: ejecutar un .pz, abrir un documento de un plugin, la shell o una
+// app instalada. Eso se hace cuando este programa termina.
+//
+//   ctl.pz        esta entrada: qué orden es y a quién le toca
+//   options.pz    los argumentos y las opciones de ventana
+//   init.pz       kintsugictl init (con la plantilla de template/)
+//   help.pz       la ayuda
+//   messages.pz   colores y mensajes
+//   daemon.pz     las órdenes del demonio (status, install, permissions...):
+//                 un programa aparte, que solo se carga si se pide una (ctl.daemon)
+//   menu.pz       las apps en el menú de aplicaciones (lo usa daemon.pz)
+//   app_files.pz  los archivos de las apps instaladas (lo usa daemon.pz)
+//   changes.pz    si lo instalado ya no es lo de la carpeta, !# dev (lo usa daemon.pz)
+//   dev.pz        check, test e init --plugin, igual: aparte y solo si se piden (ctl.dev)
+//   access.pz     qué puede cada equipo (kintsugictl access), igual (ctl.access)
+//   users.pz      las cuentas de Linux de este equipo (kintsugictl users), igual (ctl.users)
+//   connect.pz    emparejarse con otro equipo (kintsugictl remote connect), igual
+//                 (ctl.connect, que carga remote_connect.pz)
+//   module.pz     los módulos con carpetas (kintsugictl module), igual (ctl.module)
+//   plugin.pz     qué biblioteca da cada módulo (kintsugictl plugin), igual (ctl.plugin)
+//   new_plugin.pz init --plugin, con la plantilla de template_plugin/ (lo usa dev.pz)
+//
+// Las demás órdenes las ponen los complementos al instalarse: `order` en su .plugin
+// (docs/vm/SDK.md). Aquí no se nombra ninguna.
+!# import "./messages.pz" in msg
+!# import "./options.pz" in opts
+!# import "./help.pz" in help
+!# import "./init.pz" in init
+
+// Las órdenes del demonio (daemon.pz).
+// También valen detrás de `daemon` (kintsugictl daemon status).
+var DAEMON_ORDERS = ["status", "logs", "install", "remove", "run", "reload", "stop", "start",
+                     "shutdown", "permissions", "memory", "remote"];
+var OWN_ORDERS = [...DAEMON_ORDERS, "daemon", "init", "access", "users", "module", "plugin", "check", "test", "debug"];
+
+// Las de los complementos. Una con el nombre de una de aquí no vale: ganaría la de aquí.
+function added_orders() { return ctl.orders().filter(o => !OWN_ORDERS.includes(o.name)); }
+
+// ¿Se escribió como una orden? Un archivo lleva un punto o una barra.
+function is_word(text) { return !text.startsWith("-") && !text.includes(".") && !text.includes("/"); }
+
+ function main() {
+    var argv = args();
+    if (argv.length == 0) {
+        ctl.shell();
+        return 0;
+    }
+    var first = argv[0];
+    if (first == "init" && argv.includes("--plugin")) {
+        ctl.dev(argv);
+        return 0;
+    }
+    if (first == "init") { return init.run(argv.slice(1)); }
+    var order = first == "daemon" ? argv.slice(1) : argv;
+    if (order[0] == "remote" && order[1] == "connect") {
+        ctl.connect(order.slice(2));
+        return 0;
+    }
+    if (order[0] == "remote" && order[1] == "renew") {
+        ctl.renew(order.slice(2));
+        return 0;
+    }
+    if (order[0] == "remote" && (order[1] == "search" || order[1] == "ask")) {
+        ctl.search(order.slice(1));
+        return 0;
+    }
+    if (order[0] == "remote" && order[1] == "terminal") {
+        ctl.terminal(order.slice(2));
+        return 0;
+    }
+    if (first == "access") {
+        ctl.access(argv.slice(1));
+        return 0;
+    }
+    if (first == "users") {
+        ctl.users(argv.slice(1));
+        return 0;
+    }
+    if (first == "daemon") {
+        ctl.daemon(argv.slice(1));
+        return 0;
+    }
+    if (DAEMON_ORDERS.includes(first)) {
+        ctl.daemon(argv);
+        return 0;
+    }
+
+    if (first == "module") {
+        ctl.module(argv.slice(1));
+        return 0;
+    }
+
+    if (first == "plugin") {
+        ctl.plugin(argv.slice(1));
+        return 0;
+    }
+
+    if (first == "check" || first == "test") {
+        ctl.dev(argv);
+        return 0;
+    }
+
+    // debug: un programa que maneja otro, como un editor (docs/vm/DEBUG.md).
+    var debugged = first == "debug";
+    if (!debugged && is_word(first)) {
+        if (ctl.order(first, argv.slice(1))) { return 0; }
+        msg.error("unknown order \"" + first + "\" (kintsugictl --help shows the ones there are)");
+        return 1;
+    }
+
+    var parsed = opts.parse(debugged ? argv.slice(1) : argv);
+    if (parsed == null) { return 1; }
+    if (parsed.help) {
+        help.show(added_orders());
+        return 0;
+    }
+    var options = parsed.options;
+    if (debugged && !parsed.help && (options.control == null || parsed.files.length != 1 || !parsed.files[0].endsWith(".pz"))) {
+        msg.error("use: kintsugictl debug --control FOLDER file.pz [-- ARGS...] (an editor writes the orders in that folder)");
+        return 1;
+    }
+    if (!debugged && options.control != null) {
+        msg.error("--control is for kintsugictl debug");
+        return 1;
+    }
+    // -d: los mensajes de información, ya solo los de lo que se ejecuta.
+    if (options.debug) { ctl.debug(true); }
+
+    if (options.app) {
+        ctl.app(options.app, parsed.script_args);
+        return 0;
+    }
+    if (parsed.files.length == 0) {
+        if (!options.version) { ctl.shell(); }
+        return 0;
+    }
+    var window = opts.window(options);
+    if (window == null) { return 1; }
+
+    var errors = 0;
+    for (f in parsed.files) {
+        if (f.endsWith(".pz") || f.endsWith(".kbc")) {
+            ctl.run(f, {bytecode: options.bytecode == true, output: options.output, args: parsed.script_args, route: options.route, control: options.control});
+        } else if (!ctl.open(f, window)) {   // lo abre un plugin (`opens` en su descriptor)
+            msg.error(f + ": kintsugictl runs .pz scripts (and their .kbc), and no plugin installed opens this file");
+            errors += 1;
+        }
+    }
+    return errors > 0 ? 1 : 0;
+}
+
+var code = main();
+if (code != 0) { exit(code); }

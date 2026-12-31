@@ -1,0 +1,11 @@
+// Un módulo con una variable, una lista y funciones que van bien, fallan o devuelven null.
+!# module
+!# export value, list, set, sum, nothing, broken, spin
+var value = "new";
+var list = [1, 2];
+var secret = 7;
+function set(v) { value = v; return value; }
+function sum(a, b) { return a + b; }
+function nothing() { return null; }
+function broken() { var o = null; return o.missing(); }
+function spin() { console.log("spinning"); while (true) { value = value; } }

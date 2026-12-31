@@ -1,0 +1,9 @@
+{
+  "Doo": {
+    "prefix": "ui",
+    "body4": [
+      "<ui bg\t<context ${3:co>"
+    ],
+    "description": "Cars"
+  }
+}

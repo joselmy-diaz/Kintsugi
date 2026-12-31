@@ -1,0 +1,201 @@
+{
+    "version": 3,
+    "configurePresets": [
+        {
+            "name": "debug-asan",
+            "displayName": "Debug + ASan/UBSan",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_BUILD_TYPE": "Debug",
+                "KINTSUGI_SANITIZER": "address",
+                "KINTSUGI_VALUE_MODEL": "KV64"
+            }
+        },
+        {
+            "name": "release",
+            "displayName": "Release (-O2, sin sanitizers: para medir velocidad)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_BUILD_TYPE": "Release",
+                "KINTSUGI_VALUE_MODEL": "KV64",
+                "KINTSUGI_EN_BUILD": "ON",
+                "KINTSUGI_HARDEN": "OFF"
+            }
+        },
+        {
+            "name": "profile",
+            "inherits": "release",
+            "displayName": "Profile (release + opcode counters: tests/rendimiento/perfil.sh)",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "KINTSUGI_PROFILE": "ON"
+            }
+        },
+        {
+            "name": "pgo-generate",
+            "inherits": "release",
+            "displayName": "PGO, paso 1 (release instrumentado: lo usa tests/rendimiento/pgo.sh)",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "KINTSUGI_PGO_GENERATE": "ON",
+                "KINTSUGI_LTO": "ON"
+            }
+        },
+        {
+            "name": "release-pgo",
+            "inherits": "release",
+            "displayName": "Release con LTO y PGO (antes: tests/rendimiento/pgo.sh)",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "KINTSUGI_LTO": "ON",
+                "KINTSUGI_PGO_PROFILE": "${sourceDir}/out/pgo/kintsugi.profdata"
+            }
+        },
+        {
+            "name": "system",
+            "displayName": "Install on the system (Release, plugins in <prefix>/lib/kintsugi/plugins)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_BUILD_TYPE": "Release",
+                "KINTSUGI_VALUE_MODEL": "KV64",
+                "CMAKE_INSTALL_PREFIX": "/usr/local"
+            }
+        },
+        {
+            "name": "debug-tsan",
+            "displayName": "Debug + TSan",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_BUILD_TYPE": "Debug",
+                "KINTSUGI_SANITIZER": "thread",
+                "KINTSUGI_VALUE_MODEL": "KV64"
+            }
+        },
+        {
+            "name": "debug-tsan-chaos",
+            "displayName": "Debug + TSan + modo caos",
+            "inherits": "debug-tsan",
+            "cacheVariables": {
+                "DC_CHAOS": "ON"
+            }
+        },
+        {
+            "name": "fuzz",
+            "displayName": "Fuzzing (clang + libFuzzer + ASan/UBSan: tests/fuzz)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_BUILD_TYPE": "Debug",
+                "KINTSUGI_FUZZ": "ON",
+                "KINTSUGI_VALUE_MODEL": "KV64"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "release",
+            "configurePreset": "release"
+        },
+        {
+            "name": "profile",
+            "configurePreset": "profile"
+        },
+        {
+            "name": "pgo-generate",
+            "configurePreset": "pgo-generate"
+        },
+        {
+            "name": "release-pgo",
+            "configurePreset": "release-pgo"
+        },
+        {
+            "name": "system",
+            "configurePreset": "system"
+        },
+        {
+            "name": "debug-asan",
+            "configurePreset": "debug-asan"
+        },
+        {
+            "name": "debug-tsan",
+            "configurePreset": "debug-tsan"
+        },
+        {
+            "name": "debug-tsan-chaos",
+            "configurePreset": "debug-tsan-chaos"
+        },
+        {
+            "name": "fuzz",
+            "configurePreset": "fuzz"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "release",
+            "configurePreset": "release",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "release-pgo",
+            "configurePreset": "release-pgo",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "debug-asan",
+            "configurePreset": "debug-asan",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "debug-tsan",
+            "configurePreset": "debug-tsan",
+            "output": {
+                "outputOnFailure": true
+            },
+            "environment": {
+                "TSAN_OPTIONS": "halt_on_error=1 suppressions=${sourceDir}/tests/tsan.supp"
+            }
+        },
+        {
+            "name": "debug-tsan-chaos",
+            "configurePreset": "debug-tsan-chaos",
+            "output": {
+                "outputOnFailure": true
+            },
+            "environment": {
+                "TSAN_OPTIONS": "halt_on_error=1 suppressions=${sourceDir}/tests/tsan.supp"
+            }
+        },
+        {
+            "name": "fuzz",
+            "configurePreset": "fuzz",
+            "output": {
+                "outputOnFailure": true
+            },
+            "filter": {
+                "include": {
+                    "label": "fuzz"
+                }
+            }
+        }
+    ]
+}

@@ -1,0 +1,3 @@
+// Usa el módulo notes: al instalarlo se instala antes notes.pz.
+!# connect "./notes.pz" in notes
+console.log("reader:", notes.add("hi"));

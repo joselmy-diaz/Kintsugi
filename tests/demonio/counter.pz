@@ -1,0 +1,9 @@
+// Script instalado: escribe en su propio espacio y en home.* (con permiso).
+!# permission state.write "home.*"
+!# permission state.read "home.*"
+!# import "daemon"
+console.log("counter v1");
+daemon.write("counter.laps", 3);
+daemon.write("home.lights", "on");
+console.log("lights:", daemon.read("home.lights"));
+console.log("own:", daemon.read("counter.laps"));

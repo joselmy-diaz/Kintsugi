@@ -1,0 +1,22 @@
+// Los objetos que se apuntan entre sí se liberan (docs/implementation/ciclos.md), y los
+// que se usan no. La prueba language_collect repite todas con el recolector a cada momento.
+!# import "vm"
+function pair(i) { var a = {n: i}; var b = {n: i, a: a}; a.back = b; return a.n; }
+function parent(i) { var p = {n: i, kids: []}; p.kids.push({parent: p}); return p.n; }
+function method(i) { var o = {n: i}; o.get = () => o.n; return o.get(); }
+var kept = {name: "kept", list: []};
+kept.self = kept;
+for i in 1000 { kept.list.push({n: i, owner: kept}); }
+var before = vm.state().objects;
+var sum = 0;
+var i = 0;
+while (i < 60000) { sum += pair(i) - parent(i) + method(i); i += 1; }
+console.log(sum, vm.state().objects - before < 120000);
+
+// También dentro de una función llamada desde map.
+var found = [1, 2].map(k => { var j = 0; while (j < 60000) { pair(j); j += 1; } return k; });
+console.log(found, vm.state().objects - before < 120000);
+
+var ok = kept.self.self.name == "kept";
+for item in kept.list { ok = ok && item.owner.list[item.n].n == item.n; }
+console.log(ok, kept.list.length);

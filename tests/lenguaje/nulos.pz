@@ -1,0 +1,30 @@
+// null es un valor: se declara, se asigna y los parámetros que faltan valen null
+function h(p, q) { console.log("q nulo:", q == null, "p:", p); }
+h(1);
+function nothing() { }
+console.log("sin return:", nothing() == null, "b" + true);
+var v = 5;
+v = null;
+console.log("v nulo:", v == null);
+var w = null;
+w = 7;
+console.log("w:", w);
+function g({x, y = "def"}, z) { console.log("g", x, y, z == null); }
+g({x: 1});
+g({x: 2, y: "dado"}, 3);
+var o = {a: 1};
+console.log("campo que falta:", o.b == null);
+
+// a[i] fuera del arreglo delante de ?? o ?. da null (solo ahí: sin ellos es un error).
+var list = [10, {name: "Ana", tags: ["x"], up: s => s + "!"}];
+console.log(list[99] ?? "none", list[-1] ?? "none", list[0] ?? "none", (list[5]) ?? "none", [][0] ?? "empty");
+console.log(list[9]?.name ?? "no name", list[1]?.name, list[9]?.tags?.[0] ?? "no tag", list[1]?.tags?.[7] ?? "no 7");
+console.log(list[9]?.up("a") ?? "no up", list[1]?.up("a"), list[7]?.[0] ?? "no 7,0", list[1].tags[3] ?? "no 3");
+var nested = [[1, 2], [3]];
+function at(r, c) { return nested[r]?.[c] ?? 0; }
+console.log(at(0, 1), at(1, 1), at(5, 0));
+var total = 0;
+for (var i = 0; i < 300; i++) { total += list[i]?.name == null ? 1 : 0; total += nested[0][i] ?? 0; }
+console.log(total);
+var fields = {a: 1};
+console.log(fields["b"] ?? "no b", fields["a"] ?? "no a");

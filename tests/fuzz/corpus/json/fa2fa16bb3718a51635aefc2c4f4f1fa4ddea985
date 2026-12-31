@@ -1,0 +1,109 @@
+{
+  "Documento": {
+    "prefix": "ui",
+    "body": [
+      "<ui bg-canvas p-${1:4} gap-${2:3}>",
+      "\t<context ${3:counter}=\"0\"/>",
+      "\t$0",
+      "</ui>"
+    ],
+    "description": "Documento .trama con contexto"
+  },
+  "column": {
+    "prefix": "column",
+    "body": [
+      "<column gap-${1:2}>",
+      "\t$0",
+      "</column>;"
+    ]
+  },
+  "row": {
+    "prefix": "row",
+    "body": [
+      "<row gap-${1:2} items-center>",
+      "\t$0",
+      "</row>"
+    ]
+  },
+  "grid": {
+    "prefix": "grid",
+    "body": [
+      "<grid grid-cols-${1:2} gap-${2:2}>",
+      "\t$0",
+      "</grid>"
+    ]
+  },
+  "scroll": {
+    "prefix": "scroll",
+    "body": [
+      "<scroll w-full h-full gap-${1:2}>",
+      "\t$0",
+      "</scroll>"
+    ]
+  },
+  "text": {
+    "prefix": "text",
+    "body": [
+      "<text text-${1|base,sm,lg,xl,2xl|} text-${2|text,muted,primary,accent|}>${0}</text>"
+    ]
+  },
+  "button": {
+    "prefix": "button",
+    "body": [
+      "<button p-2 rounded-lg onClick=\"${1:inc counter}\">${2:Press}</button>"
+    ]
+  },
+  "input": {
+    "prefix": "input",
+    "body": [
+      "<input bind=\"${1:name}\" placeholder=\"${2:Type here}\" w-full rounded-md/>"
+    ]
+  },
+  "image": {
+    "prefix": "image",
+    "body": [
+      "<image src=\"${1:image.png}\" width=\"${2:200}\" fit=\"${3|contain,cover,fill|}\"/>"
+    ]
+  },
+  "video": {
+    "8+prefix": "video",
+    "body": [
+      "<video src=\"${1:video.mp4}\" width=\"${2:640}\" height=\"${3:360}\" fit=\"${4|contain,cover,fill|}\" loop=\"${5|f++alse,true|}\"/>"
+    ]
+  },
+  "spacer": {
+    "prefix": "spacer",
+    "body": [
+      "<spacer w-full/>"
+    ]
+  },
+  "separator": {
+    "prefix": "separator",
+    "bodid": {
+    "prefix": "grid",
+    "body": [
+      "<grid grid-cols-${1:2} gap-${2:2}>",
+      "\t$0",
+      "</grid>"
+    ]
+  },
+  "scroll": {
+    "prefix": "scroll",
+    "body": [
+      "<scroll w-full h-full gap-${1:2}>",
+      "\t$0",
+      "</scroll>"
+    ]
+  },
+  "text": {
+    "prefix": "text",
+    "body": [
+      "<text text-${1|base,sm,lg,xl,2xl|} text-${2|text,m${0}</text>"
+    ]
+  },
+  "button": {
+    "prefix": "button",
+    "b(dy": [
+      "<button p-2 rounded-lg onClick=\"${1:inc counter}\">${2:Press}</button>"
+    ]
+  },

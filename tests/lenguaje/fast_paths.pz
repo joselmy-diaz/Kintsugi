@@ -1,0 +1,91 @@
+// Caminos rápidos del executor (fase 1 del JIT): cada caso repite la misma
+// instrucción varias veces para que use su forma ya decodificada.
+function f(v) { return v; }
+
+// Constantes sin bytes de operando (true, false, null) seguidas de otra.
+var vuelta = 0;
+while (vuelta < 3) {
+    console.log(false && 1, 1, true || 2, null == null);
+    vuelta = vuelta + 1;
+}
+
+// Enteros en el límite de 48 bits: la suma pasa a caja o a double.
+var grande = 140737488355327;
+var i = 0;
+var suma = 0;
+while (i < 3) {
+    suma = grande + i;
+    i = i + 1;
+}
+console.log(suma, grande + grande, 0 - grande - grande, grande - 1 < grande, 3 < 2.5, 2 <= 2);
+
+// Variables globales: se crean otras mientras un bucle lee y cambia una.
+var contador = 0;
+var k = 0;
+while (k < 5) {
+    contador = contador + 1;
+    if (k == 2) { var nueva = 10; }
+    if (k == 3) { var otra = nueva + contador; }
+    k = k + 1;
+}
+console.log(contador, nueva, otra);
+
+// Campos: la misma lectura con objetos distintos y con claves nuevas.
+var a = {x: 1, y: 2};
+var b = {x: 10, y: 20};
+var lista = [a, b, a, b];
+var total = 0;
+for (o in lista) {
+    var p = o;
+    total = total + p.x * 100 + p.y;
+}
+console.log(total);
+var q = {x: 1};
+var n = 0;
+var leido = 0;
+while (n < 4) {
+    leido = leido + q.x;
+    if (n == 1) { q.z = 5; }
+    if (n == 2) { q.x = 7; }
+    n = n + 1;
+}
+console.log(leido, q.z);
+
+// Asignar campos: el mismo objeto, otro objeto y clave variable.
+var c = {v: 0};
+var d = {v: 0};
+var m = 0;
+while (m < 4) {
+    c.v = c.v + 1;
+    if (m % 2 == 0) { d.v = d.v + 10; }
+    m = m + 1;
+}
+var claves = ["uno", "dos", "uno"];
+var e = {};
+for (cl in claves) { e[cl] = cl + "!"; }
+console.log(c.v, d.v, e.uno, e.dos);
+
+// Locales dentro de una función, con las mismas instrucciones.
+function cuenta(lim) {
+    var s = 0;
+    var j = 0;
+    while (j < lim) { s = s + j; j = j + 1; }
+    return s;
+}
+console.log(cuenta(10), cuenta(100), f(3));
+
+// `var` dentro de un bucle: la misma variable cambia en su celda; con un
+// objeto nuevo en cada vuelta, x.k busca el campo en ese objeto.
+var suma = 0;
+var r = 0;
+while (r < 5) {
+    var obj = {x: r, y: r * 10};
+    if (r == 2) { obj = {y: 100}; }
+    if (r == 3) { obj = 7; }
+    if (r == 4) { obj = {x: 40, y: 1, extra: true}; }
+    suma = suma + (obj.x == null ? 1000 : obj.x) + (obj.y == null ? 0 : obj.y);
+    r = r + 1;
+}
+var global_tras = 1;
+var obj = "fin";
+console.log(suma, obj, global_tras);

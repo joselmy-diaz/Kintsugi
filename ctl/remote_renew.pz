@@ -1,0 +1,32 @@
+// kintsugictl remote renew NAME: renovar desde aquí el certificado de la pasarela de otro equipo
+// (una conexión guardada con remote connect). Lo hace su ayudante de root, con la misma clave:
+// nadie tiene que emparejarse otra vez. Allí hace falta el permiso admin y access admin on.
+// Vale también con el certificado caducado: es lo único que deja hacer entonces
+// (kremoto_renovar, en kit/vm/src/remoto/remoto.c).
+!# import "admin"
+!# import "./messages.pz" in msg
+
+function usage() {
+    console.log("Usage: kintsugictl remote renew NAME\n\n" +
+        "Renew the certificate of another computer from this one, also if it expired. NAME: a connection\n" +
+        "saved with kintsugictl remote connect. Nobody has to pair again.\n\n" +
+        "That computer has to let this one: the permission admin, and kintsugictl access admin on.\n" +
+        "Without that, it is renewed there, with its gateway");
+}
+
+function main(argv) {
+    if (argv.includes("-h") || argv.includes("--help")) { usage(); return 0; }
+    if (argv.length != 1 || argv[0].startsWith("-")) { usage(); return 1; }
+    var r = admin.remote_renew(argv[0]);
+    if (!r.ok) {
+        msg.error(r.error);
+        console.stderr("  It can also be renewed on that computer, with its gateway");
+        return 1;
+    }
+    var d = date(r.expires);
+    msg.ok("Renewed the certificate of \"" + argv[0] + "\": until " + d.year + "-" + (d.month < 10 ? "0" : "") + d.month + "-" + (d.day < 10 ? "0" : "") + d.day);
+    return 0;
+}
+
+var code = main(args());
+if (code != 0) { exit(code); }

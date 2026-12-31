@@ -1,0 +1,12 @@
+// El mismo bucle que bucle.pz, dentro de una función: variables locales
+// por posición (LOAD_LOCAL/STORE_LOCAL) en vez de globales.
+function sumar(n) {
+    var suma = 0;
+    var i = 0;
+    while (i < n) {
+        suma = suma + i;
+        i = i + 1;
+    }
+    return suma;
+}
+console.log(sumar(3000000));

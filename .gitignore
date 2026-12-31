@@ -1,0 +1,26 @@
+# Salidas de compilación
+build/
+build-*/
+out/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+test/
+Makefile
+*.o
+*.o.d
+*.a
+*.so
+*.so.*
+
+# Perfilado
+perf.data
+perf.data.old
+
+# Bytecode que genera el cliente al compilar un .pz
+*.kbc
+*.kbc.map
+
+# Resultados que guarda examples/stress/stress.pz
+stress-results.json

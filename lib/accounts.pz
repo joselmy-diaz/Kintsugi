@@ -1,0 +1,22 @@
+// Cuentas de una app: !# import "accounts" en un módulo (!# module). Aquí, el módulo dentro de
+// una ventana o un script: hay una sola persona, y su sesión dura lo que el programa. Cuando
+// atiende a un navegador (kintsugictl module) se usa accounts/served.pz, que da lo mismo.
+!# export create, login, logout, user, check
+!# import "fs"
+!# import "accounts/store" in store
+
+var current = null;
+
+/** Una cuenta nueva. Error si el nombre está cogido o la contraseña es corta. */
+function create(name, password) { store.create(fs.dir(), name, password); return true; }
+/** true si la contraseña es la suya: desde ahora user() es ese nombre. */
+function login(name, password) {
+    var found = store.check(fs.dir(), name, password);
+    if (found != null) { current = found; }
+    return found != null;
+}
+function logout() { current = null; return true; }
+/** Quién llama, o null si no ha entrado. */
+function user() { return current; }
+/** Error si no ha entrado: lo que hace !# export ... for users. */
+function check() { if (current == null) { throw "Log in first"; } }

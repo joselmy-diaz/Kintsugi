@@ -1,0 +1,12 @@
+// El guion bajo es parte de los nombres, también al principio: _c y c son
+// variables distintas.
+var a_b = 1;
+var _c = 2;
+var c = 3;
+var d__e = 4;
+var _ = 5;
+console.log(a_b, _c, c, d__e, _);
+function _privada(x_y) { return x_y * 2; }
+console.log(_privada(_c));
+var o = {_id: 7};
+console.log(o._id);

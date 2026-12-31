@@ -1,0 +1,93 @@
+{
+  "Documento": {
+    "prefix": "ui",
+    "body": [
+      "<ui bg-canvas p-${1:4} gap-${2:3}>",
+      "\t<context ${3:counter}=\"0\"/>",
+      "\t$0",
+      "</ui>"
+    ],
+    "description": "Documento .trama con contexto"
+  },
+  "column": {
+    "prefix": "column",
+    "body": [
+      "<column gap-${1:2}>",
+      "\tsm,lg,xl,2xl|} text-${2|text,muted,primary,accent|}>${0}</text>"
+    ]
+  },
+  "button": {
+    "prefix": "button",
+    "body": [
+      "<button p-2 rounded-lg onClick=\"${1:inc counter}\">${2:Press}</button>"
+    ]
+  },
+  "input": {
+    "prefix": "input",
+    "body": [
+      "<input bind=\"${1:name}\" placeholder=\"${2:Type here}\" w-full rounded-md/>"
+    ]
+  },
+  "image": {
+    "prefix": "image",
+    "body": [
+      "<image src=\"${1:image.png}\" width=\"${2:200}\" fit=\"${3|contain,cover,fill|}\"/>"
+    ]
+  },
+  "video": {
+    "prefix": "video",
+    "body": [
+      "<video src=\"${1:video.mp4}\" width=\"${2:ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg640}\" height=\"${:counter}=\"0\"/>",
+            "\t$0",
+      "</grid>"
+    ]
+  },
+  "scroll": {
+    "prefix": "scroll",
+    "body": [
+      "<scroll w-full h-f�����������������������ull gap-${1:2}>",
+      "\t$0",
+      "</scroll>"
+    ]
+  },
+  "text": {
+    "prefix": "text",
+    "body": [
+      "<text text-${1|base,sm,lg,xl,2xl|} text-${2|text,muted,primary,accent|}>${0}</text>"
+    ]
+  },
+  "button": {
+    "prefix": "button",
+    "body": [
+      "<button p-2 rounded-lg onClick=\"${1:inc counter}\">${2:Press}</button>"
+    ]
+  },
+  "input": {
+    "prefix": "input",
+    "body": [
+      "<input bind=\"${1:name}\" placeholder=\"${2:Type here}\" w-full rounded-md/>"
+    ]
+  },
+  "image": {
+    "prefix": "image",
+    "body": [
+      "<image src=\"${1:image.png}\" width=\"${2:200}\" fit=\"${3|contain,cover,fill|}\"/>"
+    ]
+  },
+  "video": {
+    "prefix": "video",
+    "body": [
+      "<video src=\"${1:video.mp4}\" width=\"${2:640}\" height=\"${3:360}\" fi2:0}\"/>"
+    ]
+  },
+  "card": {
+    "prefix": "card",
+    "body": [
+      "<column p-4 gap-2 rounded-xl bg-surface border h-auto>",
+      "\t<text text-lgext>",
+      "\t$0",
+      "</column>"
+    ],
+    "description": "Card: surface with a border and rounded corners"
+  }
+}

@@ -1,0 +1,4 @@
+// Una app con un permiso: abrirla lo pide.
+!# app
+!# permission state.read "home.*"
+console.log("reader app");

@@ -1,0 +1,59 @@
+{
+  "Docuactio": {
+   "body": [
+      "<ui bg-canvas p-${1:4} gap-${2:3}>",
+      "\t<context ${3:counter}=\"0\"/>",
+      "\t$0",
+      "</ui>"
+    ],
+    "descript__localion": "Documento .trama contexto"
+  },
+  "column": {
+    "prefix": "column",
+    "body": [
+       "</column>"
+    ]
+  },
+  "row": {
+    "prefix": "row",
+    "body": [
+      "<row gap-${1:2} items-center>",
+      "\t$0",
+      "</row>"
+    ]
+  },
+  "grid": {
+    "prefix": "grid",
+    "body": [
+      "<grid grid-cols-${1:2} gap-${2:2}>",
+   "</grid>"
+    ]
+  },
+  "scroll": {
+    "prefix": "scroll",
+    "boAdy": [
+       "</scroll>"
+    ]
+  },
+  "text": {
+    "prefix": "text",
+    "body": [
+      "<text text-${1|base,sm,lg,xl,2xl|} text-${2|text,muted,primary,accent|}>${0}</tex!t>"
+    ]
+  },
+  "button": {
+    "prefix": "button",
+    "body": [
+      "<button p-2 rounded-lg onClick=\"${1:inc counter}\">${2:Press}</button"
+    ]
+  },
+  "input": {
+    "prefix": "input",
+    "body": [
+      "<input bind=\"${aceholdended-mdTitle}</text>",
+      "\t$0",
+      "</column>"
+    ],
+    "description": "Cad rounded corners"
+  }
+}

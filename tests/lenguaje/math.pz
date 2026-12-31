@@ -1,0 +1,10 @@
+// Plugin math y % con decimales (como JavaScript).
+console.log("mod:", 7 % 3, -7 % 3, 2.75 % 1, -0.5 % 1, 5.5 % 2, 10 % 2.5);
+console.log("trig:", math.sin(0), math.cos(0), math.sin(math.pi() / 2), math.atan2(1, 1) * 4 == math.pi());
+console.log("round:", math.floor(2.7), math.ceil(2.1), math.round(2.5), math.round(-2.5), math.abs(-3));
+console.log("pow:", math.pow(2, 10), math.sqrt(16), math.hypot(3, 4), math.pow(2, 0.5) == math.sqrt(2));
+console.log("min/max:", math.min(3, 1, 2), math.max(3, 9, 1), math.max([4, 7, 2]), math.min() == null);
+console.log("clamp:", math.clamp(15, 0, 10), math.clamp(-1, 0, 10), math.clamp(0.5, 0, 1));
+var ok = true;
+for i in 100 { var r = math.random(); if (r < 0 || r >= 1) { ok = false; } }
+console.log("random:", ok);

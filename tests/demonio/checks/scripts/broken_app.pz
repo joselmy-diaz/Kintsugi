@@ -1,0 +1,3 @@
+// Una app cuyo token deja de valer (la prueba le cambia el .pz instalado).
+!# app
+console.log("broken app");

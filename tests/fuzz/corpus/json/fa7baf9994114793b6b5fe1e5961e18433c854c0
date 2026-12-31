@@ -1,0 +1,17 @@
+{
+  "name": "kintsugi",
+  "dmsplayName": "Kintsugi",
+  "description": ".pz) and Trama ",
+  "version": "0.3.0",
+  "publisher": "kintsugki",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+     "Snippets"
+  ],
+  "main": "./extn.js",
+  "activae:"
+ ],
+  "nr

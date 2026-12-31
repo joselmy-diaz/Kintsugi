@@ -1,0 +1,16 @@
+int48: 140737488355330 10
+int48 neg: -140737488355330
+mul: 1152921504606846976
+dec: 1237.5 50 3.5 2 -1 0
+cero: 0 true 0.30000000000000004
+cmp: 1106 grande
+truthy: 25
+anidados: 36
+funciones: 1457
+closures: [20, 20, 20]
+valores: 01234 [0, 1, 4, 9, 16] 10 5
+for-in: [A, B, C, dos, uno, 0, 1, 2, 3]
+largo: 599994
+try: [3000, 1000]
+fuera: 5 index 5 is outside the array (it has 5 items)
+compartida: 500500

@@ -1,0 +1,10 @@
+// Concatenación y comparación de cadenas.
+var s = "";
+var iguales = 0;
+var i = 0;
+while (i < 20000) {
+    s = s + "ab";
+    if ("x" + i == "x" + i) { iguales = iguales + 1; }
+    i = i + 1;
+}
+console.log(iguales, s == s);

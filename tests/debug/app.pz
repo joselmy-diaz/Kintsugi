@@ -1,0 +1,35 @@
+// El programa que depura tests/debug/debug.py: los números de línea importan.
+!# import "./lib/tool.pz" in tool
+var total = 0;
+var person = {name: "Añá 😀", tags: ["a", "b"], nested: {deep: true}};
+var numbers = "a,".repeat(499).split(",");
+
+function add(a, b) {
+    var sum = a + b;
+
+    return sum;
+}
+for (n in [1, 2, 3]) {
+    total = add(total, n);
+}
+var out = [5, 6].map(x => {
+    var z = tool.twice(x);
+    return z;
+});
+function counter() {
+    var count = 0;
+    var up = () => { count = count + 1; };
+    up();
+    up();
+    return count;
+}
+var counted = counter();
+function later() {
+    await wait(0.01);
+    return 7;
+}
+var seven = later();
+console.log("out:", total, out.length, counted, seven, args().length);
+try { throw "x"; } catch (e) { console.log("caught"); }
+console.log(missing_name);
+exit(3);

@@ -1,0 +1,5 @@
+// bind con una local (aquí, una prop) no se puede: error al compilar. Un campo de una local, sí.
+!# import "trama"
+var form = {name: ""};
+function Field({value, form}) { return <row><input bind={form.name}/><input bind={value}/></row>; }
+trama.window(() => <ui><Field value={form.name} form={form}/></ui>, {frames: 1});

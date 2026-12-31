@@ -1,0 +1,38 @@
+// El bucle de un módulo que atiende a otros: kintsugictl module (ctl/module.pz) escribe un
+// programa que importa el módulo y llama a run. Aquí dentro no hay nada de fuera de sus límites.
+//   table: {nombre: {get: () => lo que exporta, users: solo para quien ha entrado}}
+//   public: lo ve cualquiera, y un error del módulo no se le cuenta
+// Dos líneas por llamada: el nombre de quien llama (JSON; null: nadie) y {"name", "args"}.
+// Contesta mark + {"value"}, {"thrown"} (un throw, que es para quien llama) o {"error"}.
+!# export run
+!# import "accounts/served" in accounts
+
+function answer(q, table) {
+    var found = table[q.name];
+    if (found == null) { throw "the module does not export " + q.name; }
+    if (found.users) { accounts.check(); }
+    var it = found.get();
+    if (q.args == null) { return it; }
+    if (type(it) != "function") { throw q.name + " is not a function"; }
+    return it(...q.args);
+}
+
+function problem(q, e, public) {
+    if (e.has("value")) { return {thrown: e.value}; }   // throw "texto"
+    if (!e.has("trace")) { return {thrown: e}; }        // throw {...}
+    if (!public) { return {error: e.message}; }
+    console.log((q?.name ?? "a call") + " failed: " + e.message + "\n   " + e.trace.join("\n   "));
+    return {error: "The server failed"};
+}
+
+function run(mark, public, table) {
+    console.log(mark + to_json({ready: true}));
+    while (true) {
+        var user = console.input(), line = console.input();
+        if (line == null) { exit(0); }
+        accounts.begin(mark, from_json(user));
+        var q = null, reply = null;
+        try { q = from_json(line); reply = {value: answer(q, table)}; } catch (e) { reply = problem(q, e, public); }
+        console.log(mark + to_json(reply));
+    }
+}

@@ -1,0 +1,24 @@
+{
+  "Docuactio": {
+    "prefix": "ui",
+    "body": [
+      "<ui bg-can3:counter}=\"0\"/>",
+      "\t$0",
+      "</uiiteave src=\"${ng}\" width=\"${2:200}\" fit=\"${3|confruttain,cover%,fill|}\"/>"
+  ]
+  },
+  "video": {
+    "prefix": "video",
+    "body": [
+      "<video src=\"${1:video.mp4}\" width=\"${3:640}\" height=\"${3:360}\" fit=\"${4${2:0}\"/>"
+    ]
+  },
+  "card": {
+    "prefix": "card",
+    "body": [
+      "<column p-4 gap-2 rounded-xl bg-s",
+      "</column>"
+    ],
+    "description": "Card with a border and rounded corners"
+  }
+}

@@ -1,0 +1,19 @@
+// number(x), time() y date(): texto a número y la hora del reloj.
+console.log(number("12"), number(" -7 "), number("1.5"), number("2e3"), number("+4"));
+// Lo que no es un número entero de principio a fin da null.
+console.log(number("12px") == null, number("") == null, number("abc") == null, number("0x10") == null,
+            number("inf") == null, number("nan") == null, number("1e999") == null);
+console.log(number(3.25), number(null) == null, number(true) == null, number([1]) == null);
+console.log(number("12") + 1, number("123456789012"), number("0.1") + number("0.2") > 0.3);
+
+// date con un instante fijo, en UTC: 2024-02-29 13:45:30 era jueves.
+var d = date(1709214330, true);
+console.log(d.year, d.month, d.day, d.hour, d.minute, d.second, d.weekday, d.yearday);
+var e = date(0, true);
+console.log(e.year, e.month, e.day, e.weekday);
+
+// time() es la hora de verdad (después de 2024) y avanza con now().
+var t = time();
+console.log(t > 1704067200, date().year >= 2024);
+var local = date(t);
+console.log(local.month >= 1 && local.month <= 12, local.hour >= 0 && local.hour < 24);

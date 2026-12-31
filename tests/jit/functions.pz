@@ -1,0 +1,60 @@
+!# import "parallel"
+// Funciones que pasan a código máquina (vm_jit_function): cada una se llama más de 100 veces.
+function add(x, list = []) { list.push(x); return list; }
+var last = null;
+for (var i = 0; i < 300; i++) { last = add(i); }
+console.log("default:", last);   // [] es uno nuevo en cada llamada
+
+function fib(n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }
+function even(n) { return n == 0 ? true : odd(n - 1); }
+function odd(n) { return n == 0 ? false : even(n - 1); }
+console.log("recursion:", fib(18), even(501), odd(501));
+
+// Un error dentro: al catch de la propia función, al de quien llama y al de más afuera de un map.
+function bad(x) { if (x % 100 == 7) { throw "stop " + x; } return x; }
+function own(x) { try { return bad(x); } catch (e) { return e.message + " line " + e.line; } }
+function through(x) { return bad(x) + 1; }
+var caught = 0, sum = 0;
+for (var i = 0; i < 1000; i++) { try { sum += through(i); } catch (e) { caught += 1; } }
+console.log("errors:", caught, sum, own(7), own(8));
+var many = [];
+for (var i = 0; i < 300; i++) { many.push(i); }
+console.log("map own:", many.map(own).filter(x => type(x) == "string"));
+try { console.log(many.map(bad)); } catch (e) { console.log("map out:", e.message, e.line, e.function); }
+try { many.forEach(x => { try { through(x); } catch (e) { throw e.message + "!"; } }); } catch (e) { console.log("rethrown:", e.message); }
+
+// Lo que hay tras un return (el catch), y un return dentro de un bucle.
+function find(a, x) { for v in a { if (v == x) { return "yes"; } } return "no"; }
+function late(x) { try { return [1, 2][x]; } catch (e) { return "late"; } }
+var found = "";
+for (var i = 0; i < 200; i++) { found = find(many, i) + find([], i) + late(i % 3); }
+console.log("return:", found);
+
+// Argumentos de más y de menos, ...resto, closures y métodos que reciben funciones.
+function rest(a, ...b) { return b.length; }
+function two(a, b) { return b == null; }
+var r = 0;
+for (var i = 0; i < 200; i++) { r += rest(1, 2, 3) + rest(1) + (two(1) ? 1 : 0) + (two(1, 2, 3) ? 1 : 0); }
+function counter() { var n = 0; return () => { n += 1; return n; }; }
+var c = counter(), d = counter();
+for (var i = 0; i < 250; i++) { c(); }
+console.log("arguments:", r, c(), d(), many.reduce((a, b) => a + b, 0), many.slice().sort((a, b) => b - a)[0]);
+
+// Objetos con la misma forma, con otra, y con un null (ese campo no se crea).
+function point(x, y) { return {y: y, x: x}; }
+var points = many.map(i => point(i, i % 3 == 0 ? null : i));
+console.log("shapes:", points[3], points[4], points[3].y, points[299].x, {b: 1, a: 2, b: 3});
+points[4].z = 1;
+console.log("alone:", points[4], points[5]);
+
+function twice(x) { return x * 2; }
+function slow(x) { var r = await parallel.map([x], twice); return r[0]; }
+function all() { var t = 0; for (var i = 0; i < 110; i++) { t += slow(i); } return t; }
+console.log("await:", all());
+
+function deep(n) { return deep(n + 1); }
+try { deep(0); } catch (e) { console.log("deep:", type(e.message)); }
+console.log("after:", fib(10));
+function leave(n) { if (n == 250) { console.log("bye"); exit(0); } return n; }
+many.map(leave);
+console.log("never");
