@@ -105,7 +105,7 @@ say "Building Kintsugi (the first time takes some minutes)"
 # El perfil se repite solo si cambió algo del código: así, sin cambios, sale lo mismo y no hay nada que instalar.
 profile=$here/out/pgo/kintsugi.profdata
 if command -v llvm-profdata > /dev/null; then
-    if [ ! -f "$profile" ] || [ -n "$(find "$here/kit" "$here/Interpreter" "$here/ctl" "$here/lib" "$here/cmake" "$here/tests/rendimiento" \
+    if [ ! -f "$profile" ] || [ -n "$(find "$here/kit" "$here/Interpreter" "$here/ctl" "$here/lib" "$here/tests/rendimiento" \
             "$here/CMakeLists.txt" "$here/CMakePresets.json" -type f -newer "$profile" -print | head -n 1)" ]; then
         rm -f "$profile"
         # Los objetos ya compilados no saben que el perfil cambió. Con ninja y no con `cmake --build`, que

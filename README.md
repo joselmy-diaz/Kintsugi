@@ -12,7 +12,8 @@ escriben dentro del código y un demonio que comparte datos entre programas.
 [Proyectos](#proyectos) •
 [Demonio](#el-demonio-módulos-y-apps) •
 [Editor](#editor) •
-[Compilar](#compilar) •
+[Instalar](#instalar) •
+[La guía](#abrir-la-guía) •
 [Estado](#estado) •
 [Licencia](#licencia)
 
@@ -210,45 +211,132 @@ de Android.
 | **Depurar** | Puntos de parada, paso a paso y valores desde un editor: `kintsugictl debug` ([Depurar](docs/vm/DEBUG.md)) |
 | **La VM por dentro** | `vm.info()`, `vm.modules()`, `vm.state()` ([VM API](docs/vm/VM_API.md)) |
 
-## Compilar
+## Instalar
 
-| Necesario | Opcional |
-|---|---|
-| CMake ≥ 3.21, Clang o GCC con C23, `lemon`, OpenSSL 3.5 o posterior (libssl y libcrypto), git | libedit (historial de la shell), SDL2 (ventanas), FFmpeg (`<video>`), libffi (`ffi`), dbus (polkit del demonio), Python 3 (pruebas) |
+Funciona en **Linux**. Se instala en `/usr/local`, con el demonio como servicio (systemd o dinit).
+
+### 1. Los paquetes
+
+En Arch o Artix:
 
 ```bash
-git clone --recursive https://github.com/joselmy-diaz/Kintsugi.git
-cd Kintsugi
-cmake --preset release && cmake --build --preset release
-
-K=out/build/release/kintsugictl
-$K init my-app && $K my-app/main.pz   # un proyecto nuevo
-$K --help
-$K ../KintsugiProjects/Trama/examples/interfaces/board.pz   # una ventana (necesita Trama)
+sudo pacman -S --needed git cmake ninja clang llvm lemon pkgconf openssl libedit libffi dbus polkit \
+    sdl2-compat ffmpeg curl sqlite libjpeg-turbo libpng libwebp ttf-dejavu
 ```
+
+En Debian 13:
+
+```bash
+sudo apt install git cmake ninja-build clang llvm lemon pkg-config libssl-dev libedit-dev libffi-dev \
+    libdbus-1-dev polkitd libsdl2-dev libavformat-dev libavcodec-dev libswscale-dev libswresample-dev \
+    libcurl4-openssl-dev libsqlite3-dev libjpeg-dev libpng-dev libwebp-dev fonts-dejavu-core
+```
+
+Hace falta **OpenSSL 3.5** o posterior: Ubuntu 24.04 trae la 3.0 y no vale. `openssl version` dice cuál tienes.
+
+### 2. El código
+
+Kintsugi en una carpeta y, al lado, `KintsugiProjects` con los demás. Trama abre las ventanas, y sin ella la guía no
+funciona:
+
+```bash
+mkdir kintsugi && cd kintsugi
+git clone --recursive https://github.com/joselmy-diaz/Kintsugi.git
+mkdir KintsugiProjects
+for p in KintsugiPlugins Trama Karakuri KintsugiGuide; do
+    git clone https://github.com/joselmy-diaz/$p.git KintsugiProjects/$p
+done
+cd Kintsugi
+```
+
+`--recursive` trae también DataCore. Si se te olvidó: `git submodule update --init --recursive`.
+
+### 3. Instalar
+
+```bash
+./install.sh --dry-run   # lo compila todo y dice qué cambiaría, sin tocar el sistema
+./install.sh             # lo instala
+```
+
+Se ejecuta con tu usuario, no con `sudo`: pide la contraseña al final, solo para copiar los archivos. La primera vez
+tarda unos minutos y necesita internet, porque Trama descarga ThorVG si no está instalado. Avisa de los proyectos
+que no encuentra y sigue sin ellos.
+
+### 4. Arrancar el demonio
+
+Solo hace falta para instalar apps y compartir datos entre programas. La guía funciona sin él.
+
+```bash
+sudo systemctl enable --now kintsugi   # con systemd
+sudo dinitctl enable kintsugi          # con dinit
+kintsugictl status
+```
+
+### 5. Comprobarlo
+
+```bash
+kintsugictl init my-app && kintsugictl my-app/main.pz
+```
+
+Para actualizar todo más adelante: `./install.sh --pull`.
+
+## Abrir la guía
+
+La guía enseña el lenguaje y Trama en una ventana. Cada ejemplo se puede cambiar y ejecutar en la misma página. Está en
+español. Desde la carpeta de Kintsugi:
+
+```bash
+kintsugictl ../KintsugiProjects/KintsugiGuide/main.pz                    # por donde ibas
+kintsugictl ../KintsugiProjects/KintsugiGuide/main.pz -- neural          # en un apartado de Kintsugi
+kintsugictl ../KintsugiProjects/KintsugiGuide/main.pz -- trama/colors    # en uno de Trama
+```
+
+Para tenerla en el menú de aplicaciones, con el demonio en marcha:
+
+```bash
+kintsugictl install ../KintsugiProjects/KintsugiGuide/main.pz
+kintsugictl run kintsugi-guide
+```
+
+Si algo no va:
+
+| Qué pasa | Qué hacer |
+|---|---|
+| `Could NOT find OpenSSL` al compilar | Tu OpenSSL es anterior a la 3.5 |
+| No se abre ninguna ventana, o falta el módulo `trama` | Falta Trama o SDL2: instala SDL2, comprueba que `KintsugiProjects/Trama` está y repite `./install.sh` |
+| `No font found` | Instala DejaVu, o pon en `TRAMA_FONT` la ruta de un `.ttf` |
+| Un ejemplo de redes o de juegos no se ejecuta | Faltan KintsugiPlugins (`learn`) o Karakuri |
+
+## Probarlo sin instalar
+
+Todo se queda en las carpetas de compilación. Con los paquetes y el código de los pasos 1 y 2, desde la carpeta de
+Kintsugi:
+
+```bash
+cmake --preset release && cmake --build --preset release
+K=$PWD
+for p in KintsugiPlugins Trama Karakuri; do
+    (cd ../KintsugiProjects/$p &&
+     cmake --preset release -DKintsugi_DIR=$K/out/build/release &&
+     cmake --build --preset release && cmake --install out/build/release)
+done
+
+out/build/release/kintsugictl ../KintsugiProjects/KintsugiGuide/main.pz
+```
+
+## Compilar para desarrollar
 
 | Preset | Para qué |
 |---|---|
 | `release` | Compilación optimizada; la que se usa para medir |
 | `debug-asan` / `debug-tsan` | Desarrollo con AddressSanitizer / ThreadSanitizer y pruebas |
-| `system` | Instalar en `/usr/local` con el servicio del demonio (dinit o systemd) |
+| `system` | La que usa `install.sh`: en `/usr/local`, con el servicio del demonio |
 
 ```bash
-# Las dos suites deben pasar antes de dar algo por terminado
+# Las dos suites deben pasar antes de dar algo por terminado (necesitan Python 3)
 cmake --preset debug-asan && cmake --build --preset debug-asan && ctest --preset debug-asan
 cmake --preset debug-tsan && cmake --build --preset debug-tsan && ctest --preset debug-tsan
 ```
-
-Para instalarlo o actualizarlo en el sistema, con los proyectos que haya al lado, en
-`../KintsugiProjects` (plugins, Trama, Karakuri, el servidor web y las apps ya instaladas):
-
-```bash
-./install.sh --dry-run   # lo compila todo y dice qué cambiaría
-./install.sh             # lo instala; --pull trae antes los commits nuevos
-```
-
-ThorVG se descarga solo si no está instalado. Funciona en **Linux** (el
-demonio usa dbus, polkit y `/proc`); se desarrolla en Artix con Clang.
 
 ## Estado
 
@@ -278,23 +366,12 @@ docs/             guías y diseño
 Trama (interfaces), Karakuri (juegos 2D) y KintsugiPlugins (`terminal`, `dbus` y
 `http`) son proyectos aparte, que compilan sus plugins con el [SDK](docs/vm/SDK.md) de Kintsugi. Sin ellos Kintsugi funciona
 igual, pero no abre ventanas ni documentos `.trama`. Cada uno añade sus órdenes a `kintsugictl` al
-instalarse (`theme`, `web`, `gateway`...): no hay otro programa que aprender. Para añadirlos, desde la
-carpeta de cada uno (primero Trama; `kintsugictl init --plugin` crea uno nuevo):
-
-```bash
-cmake --preset release && cmake --build --preset release
-cmake --install out/build/release     # deja el plugin en Kintsugi
-```
+instalarse (`theme`, `web`, `gateway`...): no hay otro programa que aprender. `install.sh` los instala;
+`kintsugictl init --plugin` crea uno nuevo.
 
 ## Documentación
 
-La guía completa es una app escrita en Kintsugi y Trama, en su propio proyecto
-(KintsugiGuide): se recorre por apartados, busca en todo su texto y ejecuta los
-ejemplos en la misma página:
-
-```bash
-kintsugictl KintsugiGuide/main.pz
-```
+La guía completa es una app escrita en Kintsugi y Trama: [cómo abrirla](#abrir-la-guía). También se puede leer aquí:
 
 [El lenguaje](docs/lenguaje.md) ·
 [Proyectos](docs/proyecto.md) ·
