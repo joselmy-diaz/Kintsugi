@@ -6,9 +6,8 @@ function(add_linked_test name src)
 endfunction()
 
 
-# Test con soporte para libelf
 add_executable(bytecoreTest bytecoreTest.c)
-target_link_libraries(bytecoreTest PRIVATE kintsugi_vm elf)
+target_link_libraries(bytecoreTest PRIVATE kintsugi_vm)
 add_test(NAME bytecoreTest COMMAND bytecoreTest)
 # Varias VMs a la vez en el scheduler
 add_linked_test(test_phase0_scheduler test_phase0_scheduler.c)
